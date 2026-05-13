@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Dropzone } from "@/components/Dropzone";
 import { ResultCard } from "@/components/ResultCard";
 import { Faq } from "@/components/Faq";
+import { QualityControls, type OutputFormat } from "@/components/QualityControls";
 import {
   stripMetadata,
   validateFile,
