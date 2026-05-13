@@ -51,8 +51,20 @@ function loadImage(file: File): Promise<HTMLImageElement> {
   });
 }
 
-export async function stripMetadata(file: File): Promise<StripResult> {
-  const type = file.type as SupportedType;
+export interface StripOptions {
+  /** Output format. "original" keeps the input's MIME type. */
+  format?: SupportedType | "original";
+  /** Quality 0–1 for lossy formats (jpeg/webp). Ignored for PNG. */
+  quality?: number;
+}
+
+export async function stripMetadata(
+  file: File,
+  options: StripOptions = {}
+): Promise<StripResult> {
+  const inputType = file.type as SupportedType;
+  const type: SupportedType =
+    !options.format || options.format === "original" ? inputType : options.format;
   const img = await loadImage(file);
 
   const canvas = document.createElement("canvas");
@@ -68,7 +80,9 @@ export async function stripMetadata(file: File): Promise<StripResult> {
   }
   ctx.drawImage(img, 0, 0);
 
-  const quality = type === "image/png" ? undefined : 0.92;
+  const q = options.quality;
+  const clamped = typeof q === "number" ? Math.min(1, Math.max(0.1, q)) : 0.92;
+  const quality = type === "image/png" ? undefined : clamped;
 
   const blob: Blob = await new Promise((resolve, reject) => {
     canvas.toBlob(

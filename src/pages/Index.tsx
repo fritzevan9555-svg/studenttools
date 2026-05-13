@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Dropzone } from "@/components/Dropzone";
 import { ResultCard } from "@/components/ResultCard";
 import { Faq } from "@/components/Faq";
+import { QualityControls, type OutputFormat } from "@/components/QualityControls";
 import {
   stripMetadata,
   validateFile,
@@ -17,6 +18,8 @@ const Index = () => {
   const [result, setResult] = useState<StripResult | null>(null);
   const [fileName, setFileName] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [format, setFormat] = useState<OutputFormat>("original");
+  const [quality, setQuality] = useState(0.92);
 
   useEffect(() => {
     document.title = "CleanPic — Remove image metadata in your browser";
@@ -41,7 +44,7 @@ const Index = () => {
     setFileName(file.name);
     setStatus("processing");
     try {
-      const r = await stripMetadata(file);
+      const r = await stripMetadata(file, { format, quality });
       setResult(r);
       setStatus("success");
       toast.success("Metadata removed");
@@ -101,7 +104,17 @@ const Index = () => {
         </section>
 
         <section className="space-y-4">
-          {status === "idle" && <Dropzone onFile={handleFile} />}
+          {status === "idle" && (
+            <>
+              <QualityControls
+                format={format}
+                quality={quality}
+                onFormatChange={setFormat}
+                onQualityChange={setQuality}
+              />
+              <Dropzone onFile={handleFile} />
+            </>
+          )}
 
           {status === "processing" && (
             <div
