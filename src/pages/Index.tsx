@@ -1,25 +1,24 @@
-import { useEffect, useState } from "react";
-import { Loader2, Lock, MapPin, Camera, Clock, Cpu, ShieldCheck } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Lock, MapPin, Camera, Clock, Cpu, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Dropzone } from "@/components/Dropzone";
-import { ResultCard } from "@/components/ResultCard";
 import { Faq } from "@/components/Faq";
 import { QualityControls, type OutputFormat } from "@/components/QualityControls";
-import {
-  stripMetadata,
-  validateFile,
-  type StripResult,
-} from "@/lib/strip-metadata";
+import { BatchList, type BatchItem } from "@/components/BatchList";
+import { stripMetadata, validateFile } from "@/lib/strip-metadata";
 
-type Status = "idle" | "processing" | "success" | "error";
+function buildDownloadName(original: string, type: string) {
+  const ext = type === "image/jpeg" ? "jpg" : type === "image/png" ? "png" : "webp";
+  const base = original.replace(/\.[^.]+$/, "") || "image";
+  return `${base}-cleaned.${ext}`;
+}
 
 const Index = () => {
-  const [status, setStatus] = useState<Status>("idle");
-  const [result, setResult] = useState<StripResult | null>(null);
-  const [fileName, setFileName] = useState("");
-  const [errorMsg, setErrorMsg] = useState("");
+  const [items, setItems] = useState<BatchItem[]>([]);
   const [format, setFormat] = useState<OutputFormat>("original");
   const [quality, setQuality] = useState(0.92);
+  const itemsRef = useRef<BatchItem[]>([]);
+  itemsRef.current = items;
 
   useEffect(() => {
     document.title = "CleanPic — Remove image metadata in your browser";
@@ -32,37 +31,97 @@ const Index = () => {
     );
   }, []);
 
-  const handleFile = async (file: File) => {
-    setErrorMsg("");
-    const err = validateFile(file);
-    if (err) {
-      setStatus("error");
-      setErrorMsg(err);
-      toast.error(err);
-      return;
+  useEffect(() => {
+    return () => {
+      itemsRef.current.forEach((i) => {
+        if (i.result) URL.revokeObjectURL(i.result.url);
+      });
+    };
+  }, []);
+
+  const updateItem = (id: string, patch: Partial<BatchItem>) => {
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  };
+
+  const handleFiles = async (files: File[]) => {
+    const newItems: BatchItem[] = [];
+    let rejected = 0;
+
+    for (const file of files) {
+      const err = validateFile(file);
+      if (err) {
+        rejected++;
+        toast.error(`${file.name}: ${err}`);
+        continue;
+      }
+      newItems.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        status: "queued",
+      });
     }
-    setFileName(file.name);
-    setStatus("processing");
-    try {
-      const r = await stripMetadata(file, { format, quality });
-      setResult(r);
-      setStatus("success");
-      toast.success("Metadata removed");
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "Something went wrong while processing the image.";
-      setErrorMsg(msg);
-      setStatus("error");
-      toast.error(msg);
+
+    if (!newItems.length) return;
+    setItems((prev) => [...prev, ...newItems]);
+
+    if (rejected === 0) {
+      toast.success(`Cleaning ${newItems.length} ${newItems.length === 1 ? "image" : "images"}…`);
+    }
+
+    let successCount = 0;
+    let errorCount = 0;
+    for (const item of newItems) {
+      updateItem(item.id, { status: "processing" });
+      try {
+        const r = await stripMetadata(item.file, { format, quality });
+        updateItem(item.id, { status: "success", result: r });
+        successCount++;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Failed to process image.";
+        updateItem(item.id, { status: "error", error: msg });
+        errorCount++;
+      }
+    }
+
+    if (successCount > 0) {
+      toast.success(
+        `Cleaned ${successCount} ${successCount === 1 ? "image" : "images"}` +
+          (errorCount ? ` · ${errorCount} failed` : "")
+      );
     }
   };
 
-  const reset = () => {
-    if (result) URL.revokeObjectURL(result.url);
-    setResult(null);
-    setStatus("idle");
-    setFileName("");
-    setErrorMsg("");
+  const removeItem = (id: string) => {
+    setItems((prev) => {
+      const target = prev.find((i) => i.id === id);
+      if (target?.result) URL.revokeObjectURL(target.result.url);
+      return prev.filter((i) => i.id !== id);
+    });
   };
+
+  const clearAll = () => {
+    items.forEach((i) => {
+      if (i.result) URL.revokeObjectURL(i.result.url);
+    });
+    setItems([]);
+  };
+
+  const downloadAll = () => {
+    const ready = items.filter((i) => i.status === "success" && i.result);
+    if (!ready.length) return;
+    ready.forEach((i, idx) => {
+      setTimeout(() => {
+        const a = document.createElement("a");
+        a.href = i.result!.url;
+        a.download = buildDownloadName(i.file.name, i.result!.type);
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }, idx * 150);
+    });
+  };
+
+  const hasItems = items.length > 0;
 
   return (
     <div className="min-h-screen">
@@ -99,56 +158,25 @@ const Index = () => {
           </h1>
           <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
             Photos can secretly carry your location, device details, and timestamps.
-            CleanPic removes that hidden data — right in your browser.
+            CleanPic removes hidden data from one image or many — right in your browser.
           </p>
         </section>
 
         <section className="space-y-4">
-          {status === "idle" && (
-            <>
-              <QualityControls
-                format={format}
-                quality={quality}
-                onFormatChange={setFormat}
-                onQualityChange={setQuality}
-              />
-              <Dropzone onFile={handleFile} />
-            </>
-          )}
-
-          {status === "processing" && (
-            <div
-              className="rounded-3xl bg-card border p-12 flex flex-col items-center gap-4 text-center"
-              style={{ boxShadow: "var(--shadow-card)" }}
-            >
-              <Loader2 className="w-10 h-10 text-primary animate-spin" />
-              <div>
-                <p className="font-semibold">Cleaning your image…</p>
-                <p className="text-sm text-muted-foreground">Re-encoding pixels to remove embedded metadata.</p>
-              </div>
-            </div>
-          )}
-
-          {status === "success" && result && (
-            <ResultCard result={result} fileName={fileName} onReset={reset} />
-          )}
-
-          {status === "error" && (
-            <div
-              className="rounded-3xl bg-card border border-destructive/30 p-8 space-y-4"
-              style={{ boxShadow: "var(--shadow-card)" }}
-            >
-              <div>
-                <p className="font-semibold text-destructive">Couldn't process this file</p>
-                <p className="text-sm text-muted-foreground mt-1">{errorMsg}</p>
-              </div>
-              <button
-                onClick={reset}
-                className="text-sm font-medium text-primary hover:underline"
-              >
-                ← Try a different image
-              </button>
-            </div>
+          <QualityControls
+            format={format}
+            quality={quality}
+            onFormatChange={setFormat}
+            onQualityChange={setQuality}
+          />
+          <Dropzone onFiles={handleFiles} />
+          {hasItems && (
+            <BatchList
+              items={items}
+              onRemove={removeItem}
+              onDownloadAll={downloadAll}
+              onClearAll={clearAll}
+            />
           )}
         </section>
 
