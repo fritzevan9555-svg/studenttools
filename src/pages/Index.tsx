@@ -44,7 +44,7 @@ const Index = () => {
     setFileName(file.name);
     setStatus("processing");
     try {
-      const r = await stripMetadata(file);
+      const r = await stripMetadata(file, { format, quality });
       setResult(r);
       setStatus("success");
       toast.success("Metadata removed");
