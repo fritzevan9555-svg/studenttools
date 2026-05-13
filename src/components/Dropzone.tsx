@@ -3,11 +3,11 @@ import { Upload, ImageIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface DropzoneProps {
-  onFile: (file: File) => void;
+  onFiles: (files: File[]) => void;
   disabled?: boolean;
 }
 
-export const Dropzone = ({ onFile, disabled }: DropzoneProps) => {
+export const Dropzone = ({ onFiles, disabled }: DropzoneProps) => {
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -16,10 +16,10 @@ export const Dropzone = ({ onFile, disabled }: DropzoneProps) => {
       e.preventDefault();
       setDragOver(false);
       if (disabled) return;
-      const file = e.dataTransfer.files?.[0];
-      if (file) onFile(file);
+      const files = Array.from(e.dataTransfer.files ?? []);
+      if (files.length) onFiles(files);
     },
-    [onFile, disabled]
+    [onFiles, disabled]
   );
 
   return (
