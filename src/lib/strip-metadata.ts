@@ -80,7 +80,9 @@ export async function stripMetadata(
   }
   ctx.drawImage(img, 0, 0);
 
-  const quality = type === "image/png" ? undefined : 0.92;
+  const q = options.quality;
+  const clamped = typeof q === "number" ? Math.min(1, Math.max(0.1, q)) : 0.92;
+  const quality = type === "image/png" ? undefined : clamped;
 
   const blob: Blob = await new Promise((resolve, reject) => {
     canvas.toBlob(
