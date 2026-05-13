@@ -18,6 +18,8 @@ const Index = () => {
   const [result, setResult] = useState<StripResult | null>(null);
   const [fileName, setFileName] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [format, setFormat] = useState<OutputFormat>("original");
+  const [quality, setQuality] = useState(0.92);
 
   useEffect(() => {
     document.title = "CleanPic — Remove image metadata in your browser";
