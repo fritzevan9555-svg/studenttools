@@ -56,10 +56,11 @@ export const Dropzone = ({ onFiles, disabled }: DropzoneProps) => {
         ref={inputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp"
+        multiple
         className="hidden"
         onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onFile(file);
+          const files = Array.from(e.target.files ?? []);
+          if (files.length) onFiles(files);
           e.target.value = "";
         }}
       />
@@ -72,10 +73,10 @@ export const Dropzone = ({ onFiles, disabled }: DropzoneProps) => {
         </div>
         <div>
           <h3 className="text-xl font-semibold">
-            {dragOver ? "Drop your image here" : "Drag & drop an image"}
+            {dragOver ? "Drop your images here" : "Drag & drop images"}
           </h3>
           <p className="text-muted-foreground mt-1 text-sm">
-            or <span className="text-primary font-medium">click to browse</span> · JPEG, PNG, WebP · up to 25 MB
+            or <span className="text-primary font-medium">click to browse</span> · JPEG, PNG, WebP · up to 25 MB each
           </p>
         </div>
       </div>
