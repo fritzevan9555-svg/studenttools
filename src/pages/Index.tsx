@@ -104,7 +104,17 @@ const Index = () => {
         </section>
 
         <section className="space-y-4">
-          {status === "idle" && <Dropzone onFile={handleFile} />}
+          {status === "idle" && (
+            <>
+              <QualityControls
+                format={format}
+                quality={quality}
+                onFormatChange={setFormat}
+                onQualityChange={setQuality}
+              />
+              <Dropzone onFile={handleFile} />
+            </>
+          )}
 
           {status === "processing" && (
             <div
