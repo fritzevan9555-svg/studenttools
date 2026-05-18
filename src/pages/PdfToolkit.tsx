@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ShieldCheck,
   Layers,
@@ -10,6 +10,7 @@ import {
   FileOutput,
   Lock,
   ArrowLeft,
+  LayoutPanelTop,
 } from "lucide-react";
 import { ToolCard } from "@/components/pdf/ToolCard";
 import { MergeTool } from "@/components/pdf/tools/MergeTool";
@@ -18,8 +19,16 @@ import { CompressTool } from "@/components/pdf/tools/CompressTool";
 import { RotateTool } from "@/components/pdf/tools/RotateTool";
 import { ReorderTool } from "@/components/pdf/tools/ReorderTool";
 import { ExtractTool } from "@/components/pdf/tools/ExtractTool";
+import { NUpTool } from "@/components/pdf/tools/NUpTool";
 
-type ToolId = "merge" | "split" | "compress" | "rotate" | "reorder" | "extract";
+type ToolId =
+  | "merge"
+  | "split"
+  | "compress"
+  | "rotate"
+  | "reorder"
+  | "extract"
+  | "multiple-pages-per-sheet";
 
 const TOOLS: { id: ToolId; icon: typeof Layers; title: string; description: string }[] = [
   { id: "merge", icon: Layers, title: "Merge PDFs", description: "Combine multiple PDFs into a single document." },
@@ -28,13 +37,26 @@ const TOOLS: { id: ToolId; icon: typeof Layers; title: string; description: stri
   { id: "rotate", icon: RotateCw, title: "Rotate Pages", description: "Rotate all or selected pages." },
   { id: "reorder", icon: LayoutGrid, title: "Reorder / Remove", description: "Drag, drop and delete pages visually." },
   { id: "extract", icon: FileOutput, title: "Extract Pages", description: "Save selected pages as a new PDF." },
+  {
+    id: "multiple-pages-per-sheet",
+    icon: LayoutPanelTop,
+    title: "Multiple Pages Per Sheet",
+    description: "Arrange several PDF pages on each output sheet.",
+  },
 ];
 
+const VALID_TOOLS = new Set<ToolId>(TOOLS.map((t) => t.id));
+
 const PdfToolkit = () => {
-  const [active, setActive] = useState<ToolId | null>(null);
+  const { tool } = useParams<{ tool?: string }>();
+  const navigate = useNavigate();
+  const active = tool && VALID_TOOLS.has(tool as ToolId) ? (tool as ToolId) : null;
+  const [, setForceRender] = useState(0);
 
   useEffect(() => {
-    document.title = "PDF Toolkit — CleanPic";
+    document.title = active
+      ? `${TOOLS.find((t) => t.id === active)?.title ?? "PDF Toolkit"} — CleanPic`
+      : "PDF Toolkit — CleanPic";
     const meta =
       document.querySelector('meta[name="description"]') ||
       document.head.appendChild(
@@ -42,12 +64,15 @@ const PdfToolkit = () => {
       );
     meta.setAttribute(
       "content",
-      "Merge, split, compress, rotate, reorder and extract PDF pages — all in your browser."
+      "Merge, split, compress, rotate, reorder, extract pages and create multi-page layouts — all in your browser."
     );
-  }, []);
+    setForceRender((n) => n + 1);
+  }, [active]);
+
+  const openTool = (id: ToolId) => navigate(`/pdf-toolkit/${id}`);
+  const back = () => navigate("/pdf-toolkit");
 
   const renderTool = () => {
-    const back = () => setActive(null);
     switch (active) {
       case "merge":
         return <MergeTool onBack={back} />;
@@ -61,6 +86,8 @@ const PdfToolkit = () => {
         return <ReorderTool onBack={back} />;
       case "extract":
         return <ExtractTool onBack={back} />;
+      case "multiple-pages-per-sheet":
+        return <NUpTool onBack={back} />;
       default:
         return null;
     }
@@ -94,12 +121,12 @@ const PdfToolkit = () => {
                 to="/"
                 className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
               >
-                <ArrowLeft className="w-4 h-4" /> Back to image stripper
+                <ArrowLeft className="w-4 h-4" /> Back to home
               </Link>
               <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight">PDF Toolkit</h1>
               <p className="text-muted-foreground text-lg max-w-2xl">
-                Merge, split, compress, rotate, reorder, remove and extract pages — all processed
-                locally in your browser. No uploads, no accounts.
+                Merge, split, compress, rotate, reorder, extract pages and create multi-page
+                layouts — all processed locally in your browser. No uploads, no accounts.
               </p>
             </div>
             <section className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -109,7 +136,7 @@ const PdfToolkit = () => {
                   icon={t.icon}
                   title={t.title}
                   description={t.description}
-                  onClick={() => setActive(t.id)}
+                  onClick={() => openTool(t.id)}
                 />
               ))}
             </section>
