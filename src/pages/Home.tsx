@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock } from "lucide-react";
+import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo } from "lucide-react";
 
 const Home = () => {
   useEffect(() => {
@@ -48,7 +48,7 @@ const Home = () => {
           </p>
         </section>
 
-        <section className="mt-12 grid sm:grid-cols-2 gap-5">
+        <section className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
           <ChoiceCard
             to="/image-cleaner"
             icon={ImageIcon}
@@ -62,6 +62,13 @@ const Home = () => {
             title="PDF Toolkit"
             description="Merge, split, compress, rotate, reorder, extract pages and create N-up layouts."
             cta="Open PDF toolkit"
+          />
+          <ChoiceCard
+            to="/media-compressor"
+            icon={FileVideo}
+            title="Video & Picture Compressor"
+            description="Compress images and videos to reduce file size while keeping good quality."
+            cta="Open compressor"
           />
         </section>
 
