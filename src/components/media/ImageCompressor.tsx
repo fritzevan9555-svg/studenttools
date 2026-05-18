@@ -31,6 +31,7 @@ import { toast } from "sonner";
 interface Item {
   id: string;
   file: File;
+  previewUrl: string;
   status: "ready" | "processing" | "done" | "failed";
   result?: { blob: Blob; url: string; width: number; height: number; filename: string };
   origDims?: { width: number; height: number };
@@ -87,11 +88,14 @@ export const ImageCompressor = () => {
   );
 
   const addFiles = async (files: File[]) => {
-    const next: Item[] = files.map((file) => ({ id: uid(), file, status: "ready" }));
+    const next: Item[] = files.map((file) => ({
+      id: uid(),
+      file,
+      previewUrl: URL.createObjectURL(file),
+      status: "ready",
+    }));
     setItems((prev) => [...prev, ...next]);
-    // load dims in background
     for (const it of next) {
-      const url = URL.createObjectURL(it.file);
       const img = new Image();
       img.onload = () => {
         setItems((prev) =>
@@ -101,10 +105,8 @@ export const ImageCompressor = () => {
               : x
           )
         );
-        URL.revokeObjectURL(url);
       };
-      img.onerror = () => URL.revokeObjectURL(url);
-      img.src = url;
+      img.src = it.previewUrl;
     }
   };
 
@@ -112,12 +114,16 @@ export const ImageCompressor = () => {
     setItems((prev) => {
       const target = prev.find((p) => p.id === id);
       if (target?.result?.url) URL.revokeObjectURL(target.result.url);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
       return prev.filter((p) => p.id !== id);
     });
   };
 
   const reset = () => {
-    items.forEach((i) => i.result?.url && URL.revokeObjectURL(i.result.url));
+    items.forEach((i) => {
+      i.result?.url && URL.revokeObjectURL(i.result.url);
+      i.previewUrl && URL.revokeObjectURL(i.previewUrl);
+    });
     setItems([]);
   };
 
