@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Lock, MapPin, Camera, Clock, Cpu, ShieldCheck, FileText } from "lucide-react";
+import { ArrowLeft, Lock, MapPin, Camera, Clock, Cpu, ShieldCheck, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { Dropzone } from "@/components/Dropzone";
 import { Faq } from "@/components/Faq";
@@ -127,7 +127,7 @@ const Index = () => {
   return (
     <div className="min-h-screen">
       <header className="container max-w-5xl pt-8 pb-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <Link to="/" className="flex items-center gap-2 group">
           <div
             className="w-9 h-9 rounded-xl flex items-center justify-center text-primary-foreground"
             style={{ background: "var(--gradient-primary)" }}
@@ -135,8 +135,14 @@ const Index = () => {
             <ShieldCheck className="w-5 h-5" />
           </div>
           <span className="font-semibold tracking-tight text-lg">CleanPic</span>
-        </div>
+        </Link>
         <div className="flex items-center gap-2">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium rounded-full border bg-card/60 px-3 py-1.5 hover:border-primary/50 hover:text-primary transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> All tools
+          </Link>
           <Link
             to="/pdf-toolkit"
             className="inline-flex items-center gap-1.5 text-xs font-medium rounded-full border bg-card/60 px-3 py-1.5 hover:border-primary/50 hover:text-primary transition-colors"
