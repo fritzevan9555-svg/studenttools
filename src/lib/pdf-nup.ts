@@ -64,16 +64,19 @@ function resolveSheetSize(
   firstPageSize: [number, number]
 ): [number, number] {
   let base: [number, number];
-  if (opts.paperSize === "auto") base = firstPageSize;
-  else if (opts.paperSize === "custom" && opts.customPaper) {
-    base = [
-      toPoints(opts.customPaper.width, opts.customPaper.unit),
-      toPoints(opts.customPaper.height, opts.customPaper.unit),
-    ];
-  } else if (opts.paperSize !== "auto" && opts.paperSize !== "custom") {
-    base = PAPER_SIZES[opts.paperSize];
-  } else {
+  if (opts.paperSize === "auto") {
     base = firstPageSize;
+  } else if (opts.paperSize === "custom") {
+    if (opts.customPaper) {
+      base = [
+        toPoints(opts.customPaper.width, opts.customPaper.unit),
+        toPoints(opts.customPaper.height, opts.customPaper.unit),
+      ];
+    } else {
+      base = firstPageSize;
+    }
+  } else {
+    base = PAPER_SIZES[opts.paperSize];
   }
 
   const [w, h] = base;
