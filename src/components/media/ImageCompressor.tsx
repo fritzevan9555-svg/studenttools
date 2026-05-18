@@ -435,12 +435,9 @@ export const ImageCompressor = () => {
                 >
                   <div className="w-22 h-22 sm:w-[88px] sm:h-[88px] rounded-lg overflow-hidden bg-muted flex items-center justify-center">
                     <img
-                      src={it.result?.url ?? URL.createObjectURL(it.file)}
-                      alt=""
+                      src={it.result?.url ?? it.previewUrl}
+                      alt={it.file.name}
                       className="w-full h-full object-cover"
-                      onLoad={(e) => {
-                        if (!it.result) URL.revokeObjectURL((e.target as HTMLImageElement).src);
-                      }}
                     />
                   </div>
                   <div className="min-w-0">
