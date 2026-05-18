@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Lock, MapPin, Camera, Clock, Cpu, ShieldCheck } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Lock, MapPin, Camera, Clock, Cpu, ShieldCheck, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { Dropzone } from "@/components/Dropzone";
 import { Faq } from "@/components/Faq";
@@ -135,9 +136,17 @@ const Index = () => {
           </div>
           <span className="font-semibold tracking-tight text-lg">CleanPic</span>
         </div>
-        <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground rounded-full border bg-card/60 px-3 py-1.5">
-          <Lock className="w-3.5 h-3.5 text-success" />
-          100% in your browser
+        <div className="flex items-center gap-2">
+          <Link
+            to="/pdf-toolkit"
+            className="inline-flex items-center gap-1.5 text-xs font-medium rounded-full border bg-card/60 px-3 py-1.5 hover:border-primary/50 hover:text-primary transition-colors"
+          >
+            <FileText className="w-3.5 h-3.5" /> PDF Toolkit
+          </Link>
+          <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground rounded-full border bg-card/60 px-3 py-1.5">
+            <Lock className="w-3.5 h-3.5 text-success" />
+            100% in your browser
+          </div>
         </div>
       </header>
 
