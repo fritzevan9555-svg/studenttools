@@ -7,6 +7,7 @@ import Home from "./pages/Home.tsx";
 import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import PdfToolkit from "./pages/PdfToolkit.tsx";
+import MediaCompressor from "./pages/MediaCompressor.tsx";
 
 const queryClient = new QueryClient();
 
@@ -21,6 +22,8 @@ const App = () => (
           <Route path="/image-cleaner" element={<Index />} />
           <Route path="/pdf-toolkit" element={<PdfToolkit />} />
           <Route path="/pdf-toolkit/:tool" element={<PdfToolkit />} />
+          <Route path="/media-compressor" element={<MediaCompressor />} />
+          <Route path="/media-compressor/:tool" element={<MediaCompressor />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
