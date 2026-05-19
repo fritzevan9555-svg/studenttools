@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo } from "lucide-react";
+import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine } from "lucide-react";
 
 const Home = () => {
   useEffect(() => {
@@ -69,6 +69,13 @@ const Home = () => {
             title="Video & Picture Compressor"
             description="Compress images and videos to reduce file size while keeping good quality."
             cta="Open compressor"
+          />
+          <ChoiceCard
+            to="/handtext"
+            icon={PencilLine}
+            title="HandTextAI"
+            description="Turn typed text into realistic handwriting with a local realism engine. PNG & PDF export."
+            cta="Open HandTextAI"
           />
         </section>
 
