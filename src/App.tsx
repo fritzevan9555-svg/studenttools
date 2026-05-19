@@ -8,6 +8,7 @@ import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import PdfToolkit from "./pages/PdfToolkit.tsx";
 import MediaCompressor from "./pages/MediaCompressor.tsx";
+import HandText from "./pages/HandText.tsx";
 
 const queryClient = new QueryClient();
 
@@ -24,6 +25,7 @@ const App = () => (
           <Route path="/pdf-toolkit/:tool" element={<PdfToolkit />} />
           <Route path="/media-compressor" element={<MediaCompressor />} />
           <Route path="/media-compressor/:tool" element={<MediaCompressor />} />
+          <Route path="/handtext" element={<HandText />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
