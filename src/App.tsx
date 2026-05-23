@@ -29,6 +29,7 @@ const App = () => (
           <Route path="/media-compressor/:tool" element={<MediaCompressor />} />
           <Route path="/handtext" element={<HandText />} />
           <Route path="/writing-error-adder" element={<WritingErrorAdder />} />
+          <Route path="/ai-checker" element={<AIChecker />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
