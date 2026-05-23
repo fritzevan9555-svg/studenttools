@@ -167,6 +167,14 @@ const TOOLS = [
     long: "An offline scribe powered by our Local Realism Engine — pressure, drift, paper grain. Composed entirely in your browser.",
     cta: "Open HandTextAI",
   },
+  {
+    to: "/writing-error-adder",
+    icon: TypeIcon,
+    title: "Writing Error Adder",
+    description: "Add intentional grammar, spelling and punctuation mistakes to any text.",
+    long: "A precise instrument for educators, testers and writers. Control the frequency of grammar, spelling and punctuation slips to humanise pristine prose.",
+    cta: "Open the lab",
+  },
 ] as const;
 
 const ChoiceCard = ({
