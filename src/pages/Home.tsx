@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine, Sparkles, X, TypeIcon, Brain } from "lucide-react";
+import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine, Sparkles, X, TypeIcon, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
@@ -176,12 +176,12 @@ const TOOLS = [
     cta: "Open the lab",
   },
   {
-    to: "/ai-checker",
-    icon: Brain,
-    title: "AI Checker",
-    description: "Estimate whether writing may be AI-generated. Heuristic, private, on-device.",
-    long: "A probabilistic AI-writing estimator using sentence variation, burstiness, vocabulary diversity and generic phrasing heuristics. Results are guidance — not proof.",
-    cta: "Open AI Checker",
+    to: "/similarity-checker",
+    icon: Search,
+    title: "Similarity Checker",
+    description: "Compare text against public web sources using cosine + n-gram matching.",
+    long: "An unofficial web-source similarity checker. Splits your text into sentences, searches the public web for each, and scores matches with cosine similarity and trigram overlap. Not a Turnitin report.",
+    cta: "Open checker",
   },
 ] as const;
 
