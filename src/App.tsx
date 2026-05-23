@@ -10,6 +10,7 @@ import PdfToolkit from "./pages/PdfToolkit.tsx";
 import MediaCompressor from "./pages/MediaCompressor.tsx";
 import HandText from "./pages/HandText.tsx";
 import WritingErrorAdder from "./pages/WritingErrorAdder.tsx";
+import AIChecker from "./pages/AIChecker.tsx";
 
 const queryClient = new QueryClient();
 
