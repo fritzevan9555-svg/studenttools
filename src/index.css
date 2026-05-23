@@ -4,70 +4,73 @@
 
 @layer base {
   :root {
-    --background: 220 30% 98%;
-    --foreground: 222 47% 11%;
+    /* Luxury palette: ivory, charcoal, champagne gold */
+    --background: 36 24% 96%;
+    --foreground: 0 0% 8%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 0 0% 8%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 0 0% 8%;
 
-    --primary: 173 80% 36%;
-    --primary-foreground: 0 0% 100%;
-    --primary-glow: 173 75% 50%;
+    --primary: 0 0% 8%;
+    --primary-foreground: 36 30% 96%;
+    --primary-glow: 38 45% 60%;
 
-    --secondary: 220 20% 95%;
-    --secondary-foreground: 222 47% 11%;
+    --secondary: 36 18% 92%;
+    --secondary-foreground: 0 0% 10%;
 
-    --muted: 220 20% 95%;
-    --muted-foreground: 220 10% 45%;
+    --muted: 36 14% 92%;
+    --muted-foreground: 30 8% 38%;
 
-    --accent: 199 89% 48%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 38 45% 55%;
+    --accent-foreground: 0 0% 8%;
 
-    --success: 142 71% 45%;
+    --success: 142 40% 40%;
     --success-foreground: 0 0% 100%;
 
-    --destructive: 0 75% 55%;
+    --destructive: 0 65% 48%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 20% 90%;
-    --input: 220 20% 90%;
-    --ring: 173 80% 36%;
+    --border: 36 14% 86%;
+    --input: 36 14% 86%;
+    --ring: 38 45% 55%;
 
     --radius: 1rem;
 
-    --gradient-primary: linear-gradient(135deg, hsl(173 80% 36%), hsl(199 89% 48%));
-    --gradient-bg: radial-gradient(ellipse at top, hsl(173 80% 95%) 0%, hsl(220 30% 98%) 60%);
-    --shadow-card: 0 10px 40px -15px hsl(173 50% 30% / 0.15);
-    --shadow-glow: 0 0 60px -10px hsl(173 75% 50% / 0.4);
+    /* Champagne gold gradient */
+    --gradient-primary: linear-gradient(135deg, hsl(38 55% 70%) 0%, hsl(38 45% 50%) 50%, hsl(34 40% 38%) 100%);
+    --gradient-gold: linear-gradient(135deg, hsl(42 60% 78%), hsl(38 50% 58%), hsl(34 45% 45%));
+    --gradient-bg: radial-gradient(ellipse at top, hsl(38 35% 94%) 0%, hsl(36 24% 96%) 60%);
+    --gradient-dark: linear-gradient(135deg, hsl(0 0% 10%) 0%, hsl(0 0% 14%) 100%);
+
+    --shadow-luxury: 0 20px 60px -20px hsl(0 0% 0% / 0.25), 0 8px 24px -12px hsl(38 30% 30% / 0.1);
+    --shadow-card: 0 10px 40px -15px hsl(0 0% 0% / 0.12);
+    --shadow-glow: 0 0 40px hsl(38 55% 65% / 0.35);
+    --shadow-soft: 0 2px 12px -4px hsl(0 0% 0% / 0.08);
   }
 
   .dark {
-    --background: 222 47% 6%;
-    --foreground: 210 40% 98%;
-    --card: 222 47% 9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222 47% 9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 173 75% 50%;
-    --primary-foreground: 222 47% 6%;
-    --primary-glow: 173 80% 60%;
-    --secondary: 217 32% 17%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217 32% 17%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 199 89% 55%;
-    --accent-foreground: 0 0% 100%;
-    --success: 142 71% 45%;
-    --success-foreground: 0 0% 100%;
-    --destructive: 0 75% 55%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217 32% 17%;
-    --input: 217 32% 17%;
-    --ring: 173 75% 50%;
-    --gradient-bg: radial-gradient(ellipse at top, hsl(173 60% 12%) 0%, hsl(222 47% 6%) 60%);
+    --background: 0 0% 6%;
+    --foreground: 36 20% 94%;
+    --card: 0 0% 9%;
+    --card-foreground: 36 20% 94%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 36 20% 94%;
+    --primary: 38 55% 68%;
+    --primary-foreground: 0 0% 6%;
+    --primary-glow: 38 65% 75%;
+    --secondary: 0 0% 13%;
+    --secondary-foreground: 36 20% 94%;
+    --muted: 0 0% 13%;
+    --muted-foreground: 36 8% 65%;
+    --accent: 38 50% 60%;
+    --accent-foreground: 0 0% 6%;
+    --border: 0 0% 16%;
+    --input: 0 0% 16%;
+    --ring: 38 55% 60%;
+    --gradient-bg: radial-gradient(ellipse at top, hsl(38 25% 10%) 0%, hsl(0 0% 6%) 60%);
   }
 }
 
@@ -79,5 +82,57 @@
     @apply text-foreground antialiased;
     background: var(--gradient-bg);
     min-height: 100vh;
+    font-feature-settings: "ss01", "cv11";
   }
+  h1, h2, h3, h4 {
+    font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
+    letter-spacing: -0.015em;
+  }
+}
+
+@layer utilities {
+  .text-gold {
+    background: var(--gradient-gold);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .border-gold {
+    border-image: var(--gradient-gold) 1;
+  }
+  .glass {
+    background: hsl(0 0% 100% / 0.6);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border: 1px solid hsl(0 0% 100% / 0.5);
+  }
+  .dark .glass {
+    background: hsl(0 0% 9% / 0.6);
+    border: 1px solid hsl(38 30% 50% / 0.15);
+  }
+  .luxury-divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, hsl(var(--accent) / 0.5), transparent);
+  }
+  .hover-lift {
+    @apply transition-all duration-500 ease-out;
+  }
+  .hover-lift:hover {
+    transform: translateY(-6px);
+    box-shadow: var(--shadow-luxury), 0 0 0 1px hsl(var(--accent) / 0.3);
+  }
+}
+
+/* Premium animations */
+@keyframes luxury-enter {
+  0% { opacity: 0; transform: translateY(24px); filter: blur(4px); }
+  100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+@keyframes modal-enter {
+  0% { opacity: 0; transform: scale(0.94) translateY(8px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
 }
