@@ -10,7 +10,7 @@ import PdfToolkit from "./pages/PdfToolkit.tsx";
 import MediaCompressor from "./pages/MediaCompressor.tsx";
 import HandText from "./pages/HandText.tsx";
 import WritingErrorAdder from "./pages/WritingErrorAdder.tsx";
-import AIChecker from "./pages/AIChecker.tsx";
+import SimilarityChecker from "./pages/SimilarityChecker.tsx";
 
 const queryClient = new QueryClient();
 
@@ -29,7 +29,7 @@ const App = () => (
           <Route path="/media-compressor/:tool" element={<MediaCompressor />} />
           <Route path="/handtext" element={<HandText />} />
           <Route path="/writing-error-adder" element={<WritingErrorAdder />} />
-          <Route path="/ai-checker" element={<AIChecker />} />
+          <Route path="/similarity-checker" element={<SimilarityChecker />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
