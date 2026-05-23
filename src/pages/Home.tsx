@@ -175,6 +175,14 @@ const TOOLS = [
     long: "A precise instrument for educators, testers and writers. Control the frequency of grammar, spelling and punctuation slips to humanise pristine prose.",
     cta: "Open the lab",
   },
+  {
+    to: "/ai-checker",
+    icon: Brain,
+    title: "AI Checker",
+    description: "Estimate whether writing may be AI-generated. Heuristic, private, on-device.",
+    long: "A probabilistic AI-writing estimator using sentence variation, burstiness, vocabulary diversity and generic phrasing heuristics. Results are guidance — not proof.",
+    cta: "Open AI Checker",
+  },
 ] as const;
 
 const ChoiceCard = ({
