@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine, Sparkles, X } from "lucide-react";
+import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine, Sparkles, X, TypeIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
@@ -166,6 +166,14 @@ const TOOLS = [
     description: "Typed text rendered as authentic handwriting. PNG & PDF export.",
     long: "An offline scribe powered by our Local Realism Engine — pressure, drift, paper grain. Composed entirely in your browser.",
     cta: "Open HandTextAI",
+  },
+  {
+    to: "/writing-error-adder",
+    icon: TypeIcon,
+    title: "Writing Error Adder",
+    description: "Add intentional grammar, spelling and punctuation mistakes to any text.",
+    long: "A precise instrument for educators, testers and writers. Control the frequency of grammar, spelling and punctuation slips to humanise pristine prose.",
+    cta: "Open the lab",
   },
 ] as const;
 
