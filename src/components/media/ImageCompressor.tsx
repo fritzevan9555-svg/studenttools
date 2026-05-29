@@ -53,6 +53,7 @@ export const ImageCompressor = () => {
   const [targetEnabled, setTargetEnabled] = useState(false);
   const [targetValue, setTargetValue] = useState(500);
   const [targetUnit, setTargetUnit] = useState<"KB" | "MB">("KB");
+  const [removeMetadata, setRemoveMetadata] = useState(true);
   const [processing, setProcessing] = useState(false);
 
   const options: ImageCompressOptions = useMemo(
