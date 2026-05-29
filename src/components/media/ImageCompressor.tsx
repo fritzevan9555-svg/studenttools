@@ -375,6 +375,22 @@ export const ImageCompressor = () => {
                 </div>
               )}
             </div>
+            <div>
+              <label className="flex items-start gap-2 text-sm font-medium">
+                <Checkbox
+                  className="mt-0.5"
+                  checked={removeMetadata}
+                  onCheckedChange={(v) => setRemoveMetadata(!!v)}
+                />
+                <span>
+                  Remove metadata (EXIF, GPS, camera info)
+                  <span className="block text-xs font-normal text-muted-foreground mt-0.5">
+                    Strips identifying info from the output for privacy.
+                  </span>
+                </span>
+              </label>
+            </div>
+
 
             <div className="pt-2 flex flex-col gap-2">
               <Button
