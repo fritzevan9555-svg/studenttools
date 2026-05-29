@@ -53,6 +53,7 @@ export const ImageCompressor = () => {
   const [targetEnabled, setTargetEnabled] = useState(false);
   const [targetValue, setTargetValue] = useState(500);
   const [targetUnit, setTargetUnit] = useState<"KB" | "MB">("KB");
+  const [removeMetadata, setRemoveMetadata] = useState(true);
   const [processing, setProcessing] = useState(false);
 
   const options: ImageCompressOptions = useMemo(
@@ -71,6 +72,7 @@ export const ImageCompressor = () => {
         enabled: targetEnabled,
         bytes: targetValue * (targetUnit === "MB" ? 1024 * 1024 : 1024),
       },
+      removeMetadata,
     }),
     [
       level,
@@ -84,6 +86,7 @@ export const ImageCompressor = () => {
       targetEnabled,
       targetValue,
       targetUnit,
+      removeMetadata,
     ]
   );
 
@@ -374,6 +377,22 @@ export const ImageCompressor = () => {
                 </div>
               )}
             </div>
+            <div>
+              <label className="flex items-start gap-2 text-sm font-medium">
+                <Checkbox
+                  className="mt-0.5"
+                  checked={removeMetadata}
+                  onCheckedChange={(v) => setRemoveMetadata(!!v)}
+                />
+                <span>
+                  Remove metadata (EXIF, GPS, camera info)
+                  <span className="block text-xs font-normal text-muted-foreground mt-0.5">
+                    Stripped from output by default. Uncheck to preserve EXIF (JPEG → JPEG only).
+                  </span>
+                </span>
+              </label>
+            </div>
+
 
             <div className="pt-2 flex flex-col gap-2">
               <Button

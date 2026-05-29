@@ -41,6 +41,8 @@ export interface ImageCompressOptions {
     keepAspect?: boolean;
   };
   targetSize?: { enabled: boolean; bytes: number };
+  /** When false, attempt to preserve EXIF metadata (JPEG→JPEG only). Defaults to true. */
+  removeMetadata?: boolean;
 }
 
 export function qualityForLevel(level: CompressionLevel, custom: number): number {
@@ -171,6 +173,21 @@ export async function compressImage(
       }
     }
 
+    // If user opted to PRESERVE metadata and we're going JPEG→JPEG,
+    // copy the EXIF block from the original into the re-encoded output.
+    const preserveMetadata = options.removeMetadata === false;
+    if (
+      preserveMetadata &&
+      file.type === "image/jpeg" &&
+      mime === "image/jpeg"
+    ) {
+      try {
+        blob = await transferJpegExif(file, blob);
+      } catch {
+        // best-effort: fall through with stripped metadata
+      }
+    }
+
     const base = file.name.replace(/\.[^.]+$/, "") || "image";
     const filename = `${base}-compressed.${extFor(mime)}`;
     return { blob, width, height, mime, filename };
@@ -187,6 +204,36 @@ function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality: number):
       quality
     );
   });
+}
+
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as string);
+    r.onerror = () => reject(new Error("Failed to read blob"));
+    r.readAsDataURL(blob);
+  });
+}
+
+async function transferJpegExif(source: Blob, target: Blob): Promise<Blob> {
+  const piexif = (await import("piexifjs")).default as {
+    load: (s: string) => unknown;
+    dump: (exif: unknown) => string;
+    insert: (exifBytes: string, dataUrl: string) => string;
+  };
+  const [srcDataUrl, tgtDataUrl] = await Promise.all([
+    blobToDataUrl(source),
+    blobToDataUrl(target),
+  ]);
+  const exifObj = piexif.load(srcDataUrl);
+  const exifBytes = piexif.dump(exifObj);
+  const merged = piexif.insert(exifBytes, tgtDataUrl);
+  // dataURL -> Blob
+  const base64 = merged.split(",")[1] ?? "";
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: "image/jpeg" });
 }
 
 export const SUPPORTED_IMAGE_TYPES = [
