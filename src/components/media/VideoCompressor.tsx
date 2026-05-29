@@ -621,6 +621,23 @@ export const VideoCompressor = () => {
                 )}
               </div>
             )}
+            <div>
+              <label className="flex items-start gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked
+                  disabled
+                  className="w-4 h-4 mt-0.5 rounded border-border"
+                />
+                <span>
+                  Remove metadata (GPS, device, timestamps)
+                  <span className="block text-xs font-normal text-muted-foreground mt-0.5">
+                    Always on. Re-encoding strips original container metadata for privacy.
+                  </span>
+                </span>
+              </label>
+            </div>
+
 
             <div className="pt-2 flex flex-col gap-2">
               {processing ? (
