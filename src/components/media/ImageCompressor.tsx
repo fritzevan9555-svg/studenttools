@@ -72,6 +72,7 @@ export const ImageCompressor = () => {
         enabled: targetEnabled,
         bytes: targetValue * (targetUnit === "MB" ? 1024 * 1024 : 1024),
       },
+      removeMetadata,
     }),
     [
       level,
@@ -85,6 +86,7 @@ export const ImageCompressor = () => {
       targetEnabled,
       targetValue,
       targetUnit,
+      removeMetadata,
     ]
   );
 
