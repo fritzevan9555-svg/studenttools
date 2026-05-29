@@ -387,7 +387,7 @@ export const ImageCompressor = () => {
                 <span>
                   Remove metadata (EXIF, GPS, camera info)
                   <span className="block text-xs font-normal text-muted-foreground mt-0.5">
-                    Strips identifying info from the output for privacy.
+                    Stripped from output by default. Uncheck to preserve EXIF (JPEG → JPEG only).
                   </span>
                 </span>
               </label>
