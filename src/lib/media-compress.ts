@@ -173,6 +173,21 @@ export async function compressImage(
       }
     }
 
+    // If user opted to PRESERVE metadata and we're going JPEG→JPEG,
+    // copy the EXIF block from the original into the re-encoded output.
+    const preserveMetadata = options.removeMetadata === false;
+    if (
+      preserveMetadata &&
+      file.type === "image/jpeg" &&
+      mime === "image/jpeg"
+    ) {
+      try {
+        blob = await transferJpegExif(file, blob);
+      } catch {
+        // best-effort: fall through with stripped metadata
+      }
+    }
+
     const base = file.name.replace(/\.[^.]+$/, "") || "image";
     const filename = `${base}-compressed.${extFor(mime)}`;
     return { blob, width, height, mime, filename };
