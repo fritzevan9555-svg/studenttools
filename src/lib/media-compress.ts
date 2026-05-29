@@ -206,6 +206,36 @@ function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality: number):
   });
 }
 
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as string);
+    r.onerror = () => reject(new Error("Failed to read blob"));
+    r.readAsDataURL(blob);
+  });
+}
+
+async function transferJpegExif(source: Blob, target: Blob): Promise<Blob> {
+  const piexif = (await import("piexifjs")).default as {
+    load: (s: string) => unknown;
+    dump: (exif: unknown) => string;
+    insert: (exifBytes: string, dataUrl: string) => string;
+  };
+  const [srcDataUrl, tgtDataUrl] = await Promise.all([
+    blobToDataUrl(source),
+    blobToDataUrl(target),
+  ]);
+  const exifObj = piexif.load(srcDataUrl);
+  const exifBytes = piexif.dump(exifObj);
+  const merged = piexif.insert(exifBytes, tgtDataUrl);
+  // dataURL -> Blob
+  const base64 = merged.split(",")[1] ?? "";
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: "image/jpeg" });
+}
+
 export const SUPPORTED_IMAGE_TYPES = [
   "image/jpeg",
   "image/png",
