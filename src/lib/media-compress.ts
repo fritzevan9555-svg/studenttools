@@ -41,6 +41,8 @@ export interface ImageCompressOptions {
     keepAspect?: boolean;
   };
   targetSize?: { enabled: boolean; bytes: number };
+  /** When false, attempt to preserve EXIF metadata (JPEG→JPEG only). Defaults to true. */
+  removeMetadata?: boolean;
 }
 
 export function qualityForLevel(level: CompressionLevel, custom: number): number {
