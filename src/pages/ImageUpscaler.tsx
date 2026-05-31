@@ -12,14 +12,23 @@ import { cn } from "@/lib/utils";
 import type { Tensor3D } from "@tensorflow/tfjs";
 
 const MAX_BYTES = 50 * 1024 * 1024;
-const MAX_OUTPUT_PIXELS = 24_000_000;
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
 type Scale = 2 | 3 | 4 | 8;
 type Format = "png" | "jpeg" | "webp";
 type ItemStatus = "queued" | "processing" | "done" | "error";
 
-const PATCH_SIZE_BY_SCALE: Record<Scale, number> = { 2: 64, 3: 48, 4: 32, 8: 24 };
+const IS_MOBILE =
+  typeof navigator !== "undefined" &&
+  (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+    (typeof window !== "undefined" && window.innerWidth < 768));
+
+// Mobile browsers (esp. iOS Safari) kill the tab aggressively under memory pressure.
+// Use much smaller patches + tighter pixel ceilings to avoid reloads mid-upscale.
+const MAX_OUTPUT_PIXELS = IS_MOBILE ? 4_000_000 : 24_000_000;
+const PATCH_SIZE_BY_SCALE: Record<Scale, number> = IS_MOBILE
+  ? { 2: 32, 3: 24, 4: 16, 8: 12 }
+  : { 2: 64, 3: 48, 4: 32, 8: 24 };
 
 interface UpscalerInstance {
   upscale: (
