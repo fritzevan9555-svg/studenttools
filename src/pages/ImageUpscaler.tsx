@@ -331,11 +331,11 @@ const ImageUpscaler = () => {
         style={{ background: "radial-gradient(ellipse at center, hsl(38 55% 70% / 0.18), transparent 60%)" }}
       />
 
-      <header className="container max-w-5xl pt-8 pb-4 flex items-center justify-between">
+      <header className="container max-w-5xl pt-6 sm:pt-8 pb-4 flex items-center justify-between gap-3">
         <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft className="w-4 h-4" /> Back to collection
+          <ArrowLeft className="w-4 h-4" /> <span className="hidden sm:inline">Back to collection</span><span className="sm:hidden">Back</span>
         </Link>
-        <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">AI Upscaler · Local</span>
+        <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground text-right">AI Upscaler · Local</span>
       </header>
 
       <main className="container max-w-5xl pb-24 relative">
@@ -343,7 +343,7 @@ const ImageUpscaler = () => {
           <span className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-gold font-medium">
             <Sparkles className="w-3 h-3" /> 100% local · private · free
           </span>
-          <h1 className="font-serif text-4xl sm:text-5xl font-medium tracking-tight">
+          <h1 className="font-serif text-3xl sm:text-5xl font-medium tracking-tight">
             Upscale images with <span className="text-gold italic">AI</span>.
           </h1>
           <p className="text-muted-foreground max-w-xl mx-auto">
@@ -551,52 +551,55 @@ const ImageUpscaler = () => {
           className="fixed inset-0 z-50 bg-background/95 backdrop-blur-md flex flex-col"
           onClick={() => setCompareId(null)}
         >
-          <div className="container max-w-6xl py-6 flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
-            <div>
-              <h3 className="font-serif text-xl">{compareItem.name}</h3>
-              <p className="text-xs text-muted-foreground">
+          <div
+            className="container max-w-6xl py-4 sm:py-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="min-w-0 flex-1">
+              <h3 className="font-serif text-base sm:text-xl truncate">{compareItem.name}</h3>
+              <p className="text-[11px] sm:text-xs text-muted-foreground">
                 {compareItem.originalW}×{compareItem.originalH} → {compareItem.resultW}×{compareItem.resultH}
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="flex rounded-md border overflow-hidden">
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="flex rounded-md border overflow-hidden flex-1 sm:flex-none">
                 <button
                   onClick={() => setCompareMode("slider")}
-                  className={cn("px-3 py-1.5 text-xs", compareMode === "slider" ? "bg-primary text-primary-foreground" : "bg-background")}
+                  className={cn("px-3 py-2 text-xs flex-1", compareMode === "slider" ? "bg-primary text-primary-foreground" : "bg-background")}
                 >
                   <SplitSquareHorizontal className="w-3.5 h-3.5 inline mr-1" /> Slider
                 </button>
                 <button
                   onClick={() => setCompareMode("side")}
-                  className={cn("px-3 py-1.5 text-xs", compareMode === "side" ? "bg-primary text-primary-foreground" : "bg-background")}
+                  className={cn("px-3 py-2 text-xs flex-1", compareMode === "side" ? "bg-primary text-primary-foreground" : "bg-background")}
                 >
                   Side-by-side
                 </button>
               </div>
-              <Button size="sm" variant="ghost" onClick={() => setCompareId(null)}>
+              <Button size="sm" variant="ghost" onClick={() => setCompareId(null)} className="h-9 w-9 p-0 shrink-0">
                 <X className="w-4 h-4" />
               </Button>
             </div>
           </div>
 
-          <div className="flex-1 container max-w-6xl pb-8 overflow-hidden" onClick={(e) => e.stopPropagation()}>
+          <div className="flex-1 container max-w-6xl pb-6 sm:pb-8 overflow-hidden min-h-0" onClick={(e) => e.stopPropagation()}>
             {compareMode === "side" ? (
-              <div className="grid grid-cols-2 gap-4 h-full">
-                <div className="flex flex-col">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 h-full overflow-auto sm:overflow-hidden">
+                <div className="flex flex-col min-h-[40vh] sm:min-h-0">
                   <span className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Original</span>
                   <div className="flex-1 rounded-xl overflow-auto border bg-muted/30 flex items-start justify-center">
-                    <img src={compareItem.originalUrl} alt="Original" />
+                    <img src={compareItem.originalUrl} alt="Original" className="max-w-full h-auto" />
                   </div>
                 </div>
-                <div className="flex flex-col">
+                <div className="flex flex-col min-h-[40vh] sm:min-h-0">
                   <span className="text-[10px] uppercase tracking-wider text-gold mb-2">Upscaled {scale}x</span>
                   <div className="flex-1 rounded-xl overflow-auto border bg-muted/30 flex items-start justify-center">
-                    <img src={compareItem.resultUrl} alt="Upscaled" />
+                    <img src={compareItem.resultUrl} alt="Upscaled" className="max-w-full h-auto" />
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="relative h-full rounded-xl overflow-hidden border bg-muted/30 select-none">
+              <div className="relative h-full rounded-xl overflow-hidden border bg-muted/30 select-none touch-none">
                 <img
                   src={compareItem.resultUrl}
                   alt="Upscaled"
@@ -610,14 +613,14 @@ const ImageUpscaler = () => {
                     src={compareItem.originalUrl}
                     alt="Original"
                     className="absolute inset-0 h-full object-contain"
-                    style={{ width: `${(100 / sliderPos) * 100}%`, maxWidth: "none" }}
+                    style={{ width: `${(100 / Math.max(sliderPos, 0.001)) * 100}%`, maxWidth: "none" }}
                   />
                 </div>
                 <div
                   className="absolute top-0 bottom-0 w-0.5 bg-[hsl(var(--accent))] shadow-lg pointer-events-none"
                   style={{ left: `${sliderPos}%` }}
                 >
-                  <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-[hsl(var(--accent))] text-primary-foreground flex items-center justify-center">
+                  <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-10 h-10 rounded-full bg-[hsl(var(--accent))] text-primary-foreground flex items-center justify-center">
                     <SplitSquareHorizontal className="w-4 h-4" />
                   </div>
                 </div>
@@ -628,6 +631,7 @@ const ImageUpscaler = () => {
                   value={sliderPos}
                   onChange={(e) => setSliderPos(Number(e.target.value))}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
+                  aria-label="Compare slider"
                 />
                 <span className="absolute top-3 left-3 text-[10px] uppercase tracking-wider bg-background/80 px-2 py-1 rounded">Original</span>
                 <span className="absolute top-3 right-3 text-[10px] uppercase tracking-wider bg-background/80 px-2 py-1 rounded text-gold">{scale}x</span>
