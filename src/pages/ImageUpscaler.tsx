@@ -1,0 +1,585 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  ArrowLeft, Upload, Sparkles, Download, RotateCcw, Loader2, X,
+  FileArchive, CheckCircle2, AlertCircle, SplitSquareHorizontal, Eye,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+import JSZip from "jszip";
+import { toast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+
+const MAX_BYTES = 15 * 1024 * 1024;
+const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+
+type Scale = 2 | 3 | 4 | 8;
+type Format = "png" | "jpeg" | "webp";
+type ItemStatus = "queued" | "processing" | "done" | "error";
+
+interface Item {
+  id: string;
+  file: File;
+  name: string;
+  originalUrl: string;
+  originalW?: number;
+  originalH?: number;
+  resultUrl?: string;
+  resultW?: number;
+  resultH?: number;
+  status: ItemStatus;
+  progress: number;
+  error?: string;
+}
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+// Lazy model loader — only fetches weights when a scale is first used.
+const modelCache: Partial<Record<Scale, Promise<any>>> = {};
+const loadModel = (scale: Scale) => {
+  if (!modelCache[scale]) {
+    modelCache[scale] = (async () => {
+      switch (scale) {
+        case 2: return (await import("@upscalerjs/esrgan-slim/2x")).default;
+        case 3: return (await import("@upscalerjs/esrgan-slim/3x")).default;
+        case 4: return (await import("@upscalerjs/esrgan-slim/4x")).default;
+        case 8: return (await import("@upscalerjs/esrgan-slim/8x")).default;
+      }
+    })();
+  }
+  return modelCache[scale]!;
+};
+
+let upscalerInstance: any = null;
+let upscalerScale: Scale | null = null;
+const getUpscaler = async (scale: Scale) => {
+  if (upscalerScale !== scale) {
+    const [{ default: Upscaler }, model] = await Promise.all([
+      import("upscaler"),
+      loadModel(scale),
+    ]);
+    upscalerInstance = new Upscaler({ model });
+    upscalerScale = scale;
+  }
+  return upscalerInstance;
+};
+
+const blobFromCanvas = (canvas: HTMLCanvasElement, format: Format, quality: number) =>
+  new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("Encoding failed"))),
+      `image/${format}`,
+      format === "png" ? undefined : quality,
+    );
+  });
+
+const ImageUpscaler = () => {
+  const [items, setItems] = useState<Item[]>([]);
+  const [running, setRunning] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [scale, setScale] = useState<Scale>(2);
+  const [format, setFormat] = useState<Format>("png");
+  const [quality, setQuality] = useState(92);
+  const [compareId, setCompareId] = useState<string | null>(null);
+  const [compareMode, setCompareMode] = useState<"slider" | "side">("slider");
+  const [sliderPos, setSliderPos] = useState(50);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const cancelRef = useRef(false);
+
+  useEffect(() => {
+    document.title = "AI Image Upscaler — local, free, in your browser";
+    const meta =
+      document.querySelector('meta[name="description"]') ||
+      document.head.appendChild(Object.assign(document.createElement("meta"), { name: "description" }));
+    meta.setAttribute(
+      "content",
+      "Upscale images 2x, 3x, 4x or 8x with AI — runs entirely in your browser using ESRGAN. No uploads, no servers, completely private.",
+    );
+  }, []);
+
+  // cleanup on unmount
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  useEffect(
+    () => () => {
+      itemsRef.current.forEach((i) => {
+        URL.revokeObjectURL(i.originalUrl);
+        if (i.resultUrl) URL.revokeObjectURL(i.resultUrl);
+      });
+    },
+    [],
+  );
+
+  const addFiles = useCallback((files: FileList | File[]) => {
+    const incoming = Array.from(files);
+    const valid: Item[] = [];
+    for (const f of incoming) {
+      if (!ACCEPTED.includes(f.type.toLowerCase())) {
+        toast({ title: "Skipped", description: `${f.name}: unsupported type`, variant: "destructive" });
+        continue;
+      }
+      if (f.size > MAX_BYTES) {
+        toast({ title: "Skipped", description: `${f.name}: larger than 15 MB`, variant: "destructive" });
+        continue;
+      }
+      const url = URL.createObjectURL(f);
+      const item: Item = { id: uid(), file: f, name: f.name, originalUrl: url, status: "queued", progress: 0 };
+      const img = new Image();
+      img.onload = () => {
+        setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, originalW: img.naturalWidth, originalH: img.naturalHeight } : p)));
+      };
+      img.src = url;
+      valid.push(item);
+    }
+    if (valid.length) setItems((prev) => [...prev, ...valid]);
+  }, []);
+
+  const removeItem = (id: string) => {
+    setItems((prev) => {
+      const it = prev.find((x) => x.id === id);
+      if (it) {
+        URL.revokeObjectURL(it.originalUrl);
+        if (it.resultUrl) URL.revokeObjectURL(it.resultUrl);
+      }
+      return prev.filter((x) => x.id !== id);
+    });
+    if (compareId === id) setCompareId(null);
+  };
+
+  const clearAll = () => {
+    items.forEach((i) => {
+      URL.revokeObjectURL(i.originalUrl);
+      if (i.resultUrl) URL.revokeObjectURL(i.resultUrl);
+    });
+    setItems([]);
+    setCompareId(null);
+  };
+
+  const processAll = async () => {
+    if (running) return;
+    cancelRef.current = false;
+    setRunning(true);
+    try {
+      const upscaler = await getUpscaler(scale);
+      for (const item of items) {
+        if (cancelRef.current) break;
+        if (item.status === "done") continue;
+        setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "processing", progress: 0, error: undefined } : p)));
+        try {
+          // Load HTMLImageElement
+          const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const i = new Image();
+            i.crossOrigin = "anonymous";
+            i.onload = () => resolve(i);
+            i.onerror = () => reject(new Error("Could not decode image"));
+            i.src = item.originalUrl;
+          });
+
+          // Upscale → returns base64 src by default
+          const result: string = await upscaler.upscale(img, {
+            patchSize: 64,
+            padding: 2,
+            output: "base64",
+            progress: (p: number) => {
+              const pct = Math.round(p * 100);
+              setItems((prev) => prev.map((px) => (px.id === item.id ? { ...px, progress: pct } : px)));
+            },
+          });
+
+          // Decode upscaled image, re-encode in requested format
+          const up = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const i = new Image();
+            i.onload = () => resolve(i);
+            i.onerror = () => reject(new Error("Decode failed"));
+            i.src = result;
+          });
+
+          const canvas = document.createElement("canvas");
+          canvas.width = up.naturalWidth;
+          canvas.height = up.naturalHeight;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("Canvas unsupported");
+          ctx.drawImage(up, 0, 0);
+          const blob = await blobFromCanvas(canvas, format, quality / 100);
+          const url = URL.createObjectURL(blob);
+
+          setItems((prev) =>
+            prev.map((p) =>
+              p.id === item.id
+                ? { ...p, status: "done", progress: 100, resultUrl: url, resultW: up.naturalWidth, resultH: up.naturalHeight }
+                : p,
+            ),
+          );
+        } catch (e: any) {
+          console.error(e);
+          setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "error", error: e?.message || "Failed" } : p)));
+        }
+      }
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const cancel = () => {
+    cancelRef.current = true;
+  };
+
+  const extFor = (f: Format) => (f === "jpeg" ? "jpg" : f);
+
+  const downloadOne = (item: Item) => {
+    if (!item.resultUrl) return;
+    const a = document.createElement("a");
+    a.href = item.resultUrl;
+    a.download = `${item.name.replace(/\.[^.]+$/, "")}-${scale}x.${extFor(format)}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+
+  const downloadZip = async () => {
+    const done = items.filter((i) => i.status === "done" && i.resultUrl);
+    if (!done.length) return;
+    const zip = new JSZip();
+    for (const it of done) {
+      const r = await fetch(it.resultUrl!);
+      const blob = await r.blob();
+      zip.file(`${it.name.replace(/\.[^.]+$/, "")}-${scale}x.${extFor(format)}`, blob);
+    }
+    const out = await zip.generateAsync({ type: "blob" });
+    const url = URL.createObjectURL(out);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `upscaled-${scale}x.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files);
+  };
+
+  const doneCount = items.filter((i) => i.status === "done").length;
+  const errorCount = items.filter((i) => i.status === "error").length;
+  const compareItem = useMemo(() => items.find((i) => i.id === compareId) || null, [items, compareId]);
+
+  return (
+    <div className="min-h-screen relative">
+      <div
+        className="pointer-events-none absolute inset-x-0 -top-40 h-[500px] opacity-60"
+        style={{ background: "radial-gradient(ellipse at center, hsl(38 55% 70% / 0.18), transparent 60%)" }}
+      />
+
+      <header className="container max-w-5xl pt-8 pb-4 flex items-center justify-between">
+        <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
+          <ArrowLeft className="w-4 h-4" /> Back to collection
+        </Link>
+        <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">AI Upscaler · Local</span>
+      </header>
+
+      <main className="container max-w-5xl pb-24 relative">
+        <section className="text-center space-y-3 pt-8 sm:pt-12 mb-10">
+          <span className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-gold font-medium">
+            <Sparkles className="w-3 h-3" /> 100% local · private · free
+          </span>
+          <h1 className="font-serif text-4xl sm:text-5xl font-medium tracking-tight">
+            Upscale images with <span className="text-gold italic">AI</span>.
+          </h1>
+          <p className="text-muted-foreground max-w-xl mx-auto">
+            ESRGAN models run entirely in your browser. Your images never leave your device.
+          </p>
+        </section>
+
+        {/* Options */}
+        <div className="rounded-2xl border bg-card/60 backdrop-blur-sm p-5 mb-6 grid sm:grid-cols-3 gap-5">
+          <div>
+            <label className="text-xs uppercase tracking-wider text-muted-foreground">Scale</label>
+            <div className="flex gap-1.5 mt-2">
+              {([2, 3, 4, 8] as const).map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setScale(s)}
+                  disabled={running}
+                  className={cn(
+                    "flex-1 h-9 rounded-md text-sm font-medium border transition-all",
+                    scale === s
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-background border-border hover:border-primary/50",
+                  )}
+                >
+                  {s}x
+                </button>
+              ))}
+            </div>
+            {scale === 8 && (
+              <p className="text-[10px] text-muted-foreground mt-1.5">Heavy — best for small images only.</p>
+            )}
+          </div>
+
+          <div>
+            <label className="text-xs uppercase tracking-wider text-muted-foreground">Format</label>
+            <div className="flex gap-1.5 mt-2">
+              {(["png", "jpeg", "webp"] as const).map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFormat(f)}
+                  disabled={running}
+                  className={cn(
+                    "flex-1 h-9 rounded-md text-sm font-medium border uppercase tracking-wide transition-all",
+                    format === f
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-background border-border hover:border-primary/50",
+                  )}
+                >
+                  {f === "jpeg" ? "JPG" : f}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className={cn(format === "png" && "opacity-50 pointer-events-none")}>
+            <label className="text-xs uppercase tracking-wider text-muted-foreground flex justify-between">
+              <span>Quality</span>
+              <span className="text-foreground tabular-nums">{quality}</span>
+            </label>
+            <Slider
+              className="mt-4"
+              value={[quality]}
+              min={50}
+              max={100}
+              step={1}
+              onValueChange={(v) => setQuality(v[0])}
+              disabled={running || format === "png"}
+            />
+          </div>
+        </div>
+
+        {/* Dropzone */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => inputRef.current?.click()}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && inputRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={onDrop}
+          className={cn(
+            "rounded-3xl border-2 border-dashed p-10 sm:p-14 text-center cursor-pointer transition-all bg-card/40 backdrop-blur-sm",
+            dragOver ? "border-primary bg-primary/5 scale-[1.005]" : "border-border hover:border-primary/50",
+          )}
+        >
+          <div
+            className="w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center text-primary-foreground"
+            style={{ background: "var(--gradient-primary)" }}
+          >
+            <Upload className="w-6 h-6" />
+          </div>
+          <h2 className="text-lg font-semibold">Drag & drop images</h2>
+          <p className="text-muted-foreground mt-1 text-sm">
+            or <span className="text-primary font-medium">click to browse</span> · JPG, PNG, WEBP · up to 15 MB each
+          </p>
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.length) addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </div>
+
+        {/* Controls */}
+        {items.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-6">
+            <div className="text-xs text-muted-foreground">
+              {items.length} image{items.length === 1 ? "" : "s"} · {doneCount} done
+              {errorCount > 0 && ` · ${errorCount} failed`}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {!running ? (
+                <Button variant="luxury" onClick={processAll} disabled={items.every((i) => i.status === "done")}>
+                  <Sparkles className="w-4 h-4" /> Upscale {scale}x
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={cancel}>
+                  <X className="w-4 h-4" /> Stop
+                </Button>
+              )}
+              {doneCount > 1 && (
+                <Button variant="gold" onClick={downloadZip} disabled={running}>
+                  <FileArchive className="w-4 h-4" /> Download all (.zip)
+                </Button>
+              )}
+              <Button variant="ghost" onClick={clearAll} disabled={running}>
+                <RotateCcw className="w-4 h-4" /> Clear
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Grid */}
+        {items.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mt-6">
+            {items.map((it) => (
+              <div key={it.id} className="rounded-2xl border bg-card/70 backdrop-blur-sm overflow-hidden flex flex-col shadow-[var(--shadow-soft)]">
+                <div className="relative aspect-square bg-muted flex items-center justify-center">
+                  <img src={it.resultUrl || it.originalUrl} alt={it.name} className="max-w-full max-h-full object-contain" />
+                  {it.status === "processing" && (
+                    <div className="absolute inset-0 bg-background/70 backdrop-blur-sm flex flex-col items-center justify-center gap-2">
+                      <Loader2 className="w-6 h-6 animate-spin text-[hsl(var(--accent))]" />
+                      <span className="text-xs text-muted-foreground">{it.progress}%</span>
+                    </div>
+                  )}
+                  {it.status === "done" && (
+                    <div className="absolute top-2 right-2 bg-[hsl(var(--accent))] text-primary-foreground rounded-full p-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    </div>
+                  )}
+                  {it.status === "error" && (
+                    <div className="absolute inset-0 bg-destructive/10 flex flex-col items-center justify-center text-destructive p-2 text-center">
+                      <AlertCircle className="w-5 h-5 mb-1" />
+                      <span className="text-[10px]">{it.error}</span>
+                    </div>
+                  )}
+                  <button
+                    onClick={() => removeItem(it.id)}
+                    className="absolute top-2 left-2 w-6 h-6 rounded-full bg-background/80 hover:bg-background flex items-center justify-center"
+                    aria-label="Remove"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="p-3 flex flex-col gap-2">
+                  <p className="text-xs truncate" title={it.name}>{it.name}</p>
+                  {it.originalW && (
+                    <p className="text-[10px] text-muted-foreground">
+                      {it.originalW}×{it.originalH}
+                      {it.resultW && <span className="text-[hsl(var(--accent))]"> → {it.resultW}×{it.resultH}</span>}
+                    </p>
+                  )}
+                  {it.status === "done" && (
+                    <div className="flex gap-1">
+                      <Button size="sm" variant="ghost" className="h-7 px-2 flex-1" onClick={() => { setCompareId(it.id); setSliderPos(50); }}>
+                        <Eye className="w-3.5 h-3.5" /> Compare
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => downloadOne(it)}>
+                        <Download className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <p className="text-center text-xs text-muted-foreground mt-8">
+          Powered by ESRGAN (UpscalerJS) running on TensorFlow.js. Models cache after first use.
+        </p>
+      </main>
+
+      {/* Compare modal */}
+      {compareItem && compareItem.resultUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-background/95 backdrop-blur-md flex flex-col"
+          onClick={() => setCompareId(null)}
+        >
+          <div className="container max-w-6xl py-6 flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
+            <div>
+              <h3 className="font-serif text-xl">{compareItem.name}</h3>
+              <p className="text-xs text-muted-foreground">
+                {compareItem.originalW}×{compareItem.originalH} → {compareItem.resultW}×{compareItem.resultH}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="flex rounded-md border overflow-hidden">
+                <button
+                  onClick={() => setCompareMode("slider")}
+                  className={cn("px-3 py-1.5 text-xs", compareMode === "slider" ? "bg-primary text-primary-foreground" : "bg-background")}
+                >
+                  <SplitSquareHorizontal className="w-3.5 h-3.5 inline mr-1" /> Slider
+                </button>
+                <button
+                  onClick={() => setCompareMode("side")}
+                  className={cn("px-3 py-1.5 text-xs", compareMode === "side" ? "bg-primary text-primary-foreground" : "bg-background")}
+                >
+                  Side-by-side
+                </button>
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => setCompareId(null)}>
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex-1 container max-w-6xl pb-8 overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            {compareMode === "side" ? (
+              <div className="grid grid-cols-2 gap-4 h-full">
+                <div className="flex flex-col">
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground mb-2">Original</span>
+                  <div className="flex-1 rounded-xl overflow-auto border bg-muted/30 flex items-start justify-center">
+                    <img src={compareItem.originalUrl} alt="Original" />
+                  </div>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-[10px] uppercase tracking-wider text-gold mb-2">Upscaled {scale}x</span>
+                  <div className="flex-1 rounded-xl overflow-auto border bg-muted/30 flex items-start justify-center">
+                    <img src={compareItem.resultUrl} alt="Upscaled" />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="relative h-full rounded-xl overflow-hidden border bg-muted/30 select-none">
+                <img
+                  src={compareItem.resultUrl}
+                  alt="Upscaled"
+                  className="absolute inset-0 w-full h-full object-contain"
+                />
+                <div
+                  className="absolute inset-0 overflow-hidden"
+                  style={{ width: `${sliderPos}%` }}
+                >
+                  <img
+                    src={compareItem.originalUrl}
+                    alt="Original"
+                    className="absolute inset-0 h-full object-contain"
+                    style={{ width: `${(100 / sliderPos) * 100}%`, maxWidth: "none" }}
+                  />
+                </div>
+                <div
+                  className="absolute top-0 bottom-0 w-0.5 bg-[hsl(var(--accent))] shadow-lg pointer-events-none"
+                  style={{ left: `${sliderPos}%` }}
+                >
+                  <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-[hsl(var(--accent))] text-primary-foreground flex items-center justify-center">
+                    <SplitSquareHorizontal className="w-4 h-4" />
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={sliderPos}
+                  onChange={(e) => setSliderPos(Number(e.target.value))}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
+                />
+                <span className="absolute top-3 left-3 text-[10px] uppercase tracking-wider bg-background/80 px-2 py-1 rounded">Original</span>
+                <span className="absolute top-3 right-3 text-[10px] uppercase tracking-wider bg-background/80 px-2 py-1 rounded text-gold">{scale}x</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default ImageUpscaler;
