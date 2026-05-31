@@ -225,6 +225,18 @@ const ImageUpscaler = () => {
     if (running) return;
     cancelRef.current = false;
     setRunning(true);
+
+    // Try to keep the screen / tab awake while crunching (mobile: prevents lock-screen kills).
+    let wakeLock: { release: () => Promise<void> } | null = null;
+    try {
+      const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
+      if (nav.wakeLock?.request) {
+        wakeLock = await nav.wakeLock.request("screen").catch(() => null);
+      }
+    } catch {
+      /* ignore */
+    }
+
     try {
       const upscaler = await getUpscaler(scale);
       for (const item of items) {
@@ -281,6 +293,7 @@ const ImageUpscaler = () => {
         }
       }
     } finally {
+      await wakeLock?.release().catch(() => undefined);
       setRunning(false);
     }
   };
