@@ -12,14 +12,23 @@ import { cn } from "@/lib/utils";
 import type { Tensor3D } from "@tensorflow/tfjs";
 
 const MAX_BYTES = 50 * 1024 * 1024;
-const MAX_OUTPUT_PIXELS = 24_000_000;
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
 type Scale = 2 | 3 | 4 | 8;
 type Format = "png" | "jpeg" | "webp";
 type ItemStatus = "queued" | "processing" | "done" | "error";
 
-const PATCH_SIZE_BY_SCALE: Record<Scale, number> = { 2: 64, 3: 48, 4: 32, 8: 24 };
+const IS_MOBILE =
+  typeof navigator !== "undefined" &&
+  (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+    (typeof window !== "undefined" && window.innerWidth < 768));
+
+// Mobile browsers (esp. iOS Safari) kill the tab aggressively under memory pressure.
+// Use much smaller patches + tighter pixel ceilings to avoid reloads mid-upscale.
+const MAX_OUTPUT_PIXELS = IS_MOBILE ? 4_000_000 : 24_000_000;
+const PATCH_SIZE_BY_SCALE: Record<Scale, number> = IS_MOBILE
+  ? { 2: 32, 3: 24, 4: 16, 8: 12 }
+  : { 2: 64, 3: 48, 4: 32, 8: 24 };
 
 interface UpscalerInstance {
   upscale: (
@@ -167,6 +176,17 @@ const ImageUpscaler = () => {
     [],
   );
 
+  // Warn before leaving / refreshing while upscaling — and reduce chance of accidental reload pulls on mobile.
+  useEffect(() => {
+    if (!running) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [running]);
+
   const addFiles = useCallback((files: FileList | File[]) => {
     const incoming = Array.from(files);
     const valid: Item[] = [];
@@ -216,6 +236,18 @@ const ImageUpscaler = () => {
     if (running) return;
     cancelRef.current = false;
     setRunning(true);
+
+    // Try to keep the screen / tab awake while crunching (mobile: prevents lock-screen kills).
+    let wakeLock: { release: () => Promise<void> } | null = null;
+    try {
+      const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
+      if (nav.wakeLock?.request) {
+        wakeLock = await nav.wakeLock.request("screen").catch(() => null);
+      }
+    } catch {
+      /* ignore */
+    }
+
     try {
       const upscaler = await getUpscaler(scale);
       for (const item of items) {
@@ -272,6 +304,7 @@ const ImageUpscaler = () => {
         }
       }
     } finally {
+      await wakeLock?.release().catch(() => undefined);
       setRunning(false);
     }
   };
@@ -352,6 +385,12 @@ const ImageUpscaler = () => {
         </section>
 
         {/* Options */}
+        {IS_MOBILE && (
+          <div className="rounded-xl border border-gold/30 bg-gold/5 text-xs p-3 mb-4 text-muted-foreground">
+            <span className="text-gold font-medium">Heads-up:</span> mobile browsers have limited memory.
+            For best results use 2x with small images. Keep the tab in the foreground while upscaling.
+          </div>
+        )}
         <div className="rounded-2xl border bg-card/60 backdrop-blur-sm p-5 mb-6 grid sm:grid-cols-3 gap-5">
           <div>
             <label className="text-xs uppercase tracking-wider text-muted-foreground">Scale</label>
