@@ -72,7 +72,7 @@ const loadModel = (scale: Scale) => {
 
 let upscalerInstance: UpscalerInstance | null = null;
 let upscalerScale: Scale | null = null;
-const getUpscaler = async (scale: Scale) => {
+const getUpscaler = async (scale: Scale): Promise<UpscalerInstance> => {
   if (upscalerScale !== scale) {
     if (upscalerInstance?.dispose) {
       await upscalerInstance.dispose().catch(() => undefined);
@@ -85,7 +85,7 @@ const getUpscaler = async (scale: Scale) => {
     upscalerInstance = new UpscalerClass({ model });
     upscalerScale = scale;
   }
-  return upscalerInstance;
+  return upscalerInstance!;
 };
 
 const blobFromCanvas = (canvas: HTMLCanvasElement, format: Format, quality: number) =>
