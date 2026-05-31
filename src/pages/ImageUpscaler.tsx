@@ -11,6 +11,8 @@ import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_OUTPUT_PIXELS = 24_000_000;
+const PATCH_SIZE_BY_SCALE: Record<Scale, number> = { 2: 64, 3: 48, 4: 32, 8: 24 };
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
 type Scale = 2 | 3 | 4 | 8;
@@ -54,6 +56,9 @@ let upscalerInstance: any = null;
 let upscalerScale: Scale | null = null;
 const getUpscaler = async (scale: Scale) => {
   if (upscalerScale !== scale) {
+    if (upscalerInstance?.dispose) {
+      await upscalerInstance.dispose().catch(() => undefined);
+    }
     const [{ default: Upscaler }, model] = await Promise.all([
       import("upscaler"),
       loadModel(scale),
@@ -72,6 +77,33 @@ const blobFromCanvas = (canvas: HTMLCanvasElement, format: Format, quality: numb
       format === "png" ? undefined : quality,
     );
   });
+
+const renderTensorToBlob = async (tensor: any, format: Format, quality: number) => {
+  const tf = await import("@tensorflow/tfjs");
+  const [, width] = tensor.shape;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = tensor.shape[0];
+  try {
+    await tf.browser.toPixels(tensor, canvas);
+    return {
+      blob: await blobFromCanvas(canvas, format, quality),
+      width: canvas.width,
+      height: canvas.height,
+    };
+  } finally {
+    tensor.dispose?.();
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+};
+
+const getScaleLimitMessage = (width: number, height: number, scale: Scale) => {
+  const outputPixels = width * height * scale * scale;
+  if (outputPixels <= MAX_OUTPUT_PIXELS) return null;
+  const maxSide = Math.floor(Math.sqrt(MAX_OUTPUT_PIXELS / (scale * scale)));
+  return `Too large for ${scale}x local AI upscaling. Try ${Math.max(1, maxSide)}×${Math.max(1, maxSide)} px or smaller, or choose a lower scale.`;
+};
 
 const ImageUpscaler = () => {
   const [items, setItems] = useState<Item[]>([]);
