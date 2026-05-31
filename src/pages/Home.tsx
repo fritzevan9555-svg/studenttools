@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine, Sparkles, X, TypeIcon, Search } from "lucide-react";
+import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine, Sparkles, X, TypeIcon, Search, Scissors } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
@@ -182,6 +182,14 @@ const TOOLS = [
     description: "Compare text against public web sources using cosine + n-gram matching.",
     long: "An unofficial web-source similarity checker. Splits your text into sentences, searches the public web for each, and scores matches with cosine similarity and trigram overlap. Not a Turnitin report.",
     cta: "Open checker",
+  },
+  {
+    to: "/background-remover",
+    icon: Scissors,
+    title: "Background Remover",
+    description: "Erase image backgrounds automatically and download a transparent PNG.",
+    long: "Upload a JPG, PNG or WEBP and let our background remover isolate the subject. The result is delivered as a clean, transparent PNG ready for design work.",
+    cta: "Open remover",
   },
 ] as const;
 
