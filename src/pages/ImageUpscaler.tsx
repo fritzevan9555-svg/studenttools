@@ -385,6 +385,12 @@ const ImageUpscaler = () => {
         </section>
 
         {/* Options */}
+        {IS_MOBILE && (
+          <div className="rounded-xl border border-gold/30 bg-gold/5 text-xs p-3 mb-4 text-muted-foreground">
+            <span className="text-gold font-medium">Heads-up:</span> mobile browsers have limited memory.
+            For best results use 2x with small images. Keep the tab in the foreground while upscaling.
+          </div>
+        )}
         <div className="rounded-2xl border bg-card/60 backdrop-blur-sm p-5 mb-6 grid sm:grid-cols-3 gap-5">
           <div>
             <label className="text-xs uppercase tracking-wider text-muted-foreground">Scale</label>
