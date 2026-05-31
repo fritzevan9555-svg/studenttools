@@ -10,7 +10,7 @@ import JSZip from "jszip";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
-const MAX_BYTES = 15 * 1024 * 1024;
+const MAX_BYTES = 50 * 1024 * 1024;
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
 type Scale = 2 | 3 | 4 | 8;
