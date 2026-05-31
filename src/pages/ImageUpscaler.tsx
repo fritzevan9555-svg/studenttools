@@ -331,11 +331,11 @@ const ImageUpscaler = () => {
         style={{ background: "radial-gradient(ellipse at center, hsl(38 55% 70% / 0.18), transparent 60%)" }}
       />
 
-      <header className="container max-w-5xl pt-8 pb-4 flex items-center justify-between">
+      <header className="container max-w-5xl pt-6 sm:pt-8 pb-4 flex items-center justify-between gap-3">
         <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft className="w-4 h-4" /> Back to collection
+          <ArrowLeft className="w-4 h-4" /> <span className="hidden sm:inline">Back to collection</span><span className="sm:hidden">Back</span>
         </Link>
-        <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">AI Upscaler · Local</span>
+        <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground text-right">AI Upscaler · Local</span>
       </header>
 
       <main className="container max-w-5xl pb-24 relative">
