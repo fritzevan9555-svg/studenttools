@@ -12,12 +12,13 @@ import { cn } from "@/lib/utils";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_OUTPUT_PIXELS = 24_000_000;
-const PATCH_SIZE_BY_SCALE: Record<Scale, number> = { 2: 64, 3: 48, 4: 32, 8: 24 };
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
 type Scale = 2 | 3 | 4 | 8;
 type Format = "png" | "jpeg" | "webp";
 type ItemStatus = "queued" | "processing" | "done" | "error";
+
+const PATCH_SIZE_BY_SCALE: Record<Scale, number> = { 2: 64, 3: 48, 4: 32, 8: 24 };
 
 interface Item {
   id: string;
