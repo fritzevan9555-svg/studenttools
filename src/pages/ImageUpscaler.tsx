@@ -343,7 +343,7 @@ const ImageUpscaler = () => {
           <span className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-gold font-medium">
             <Sparkles className="w-3 h-3" /> 100% local · private · free
           </span>
-          <h1 className="font-serif text-4xl sm:text-5xl font-medium tracking-tight">
+          <h1 className="font-serif text-3xl sm:text-5xl font-medium tracking-tight">
             Upscale images with <span className="text-gold italic">AI</span>.
           </h1>
           <p className="text-muted-foreground max-w-xl mx-auto">
