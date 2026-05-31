@@ -79,7 +79,7 @@ const ImageUpscaler = () => {
   const [dragOver, setDragOver] = useState(false);
   const [scale, setScale] = useState<Scale>(2);
   const [format, setFormat] = useState<Format>("png");
-  const [quality, setQuality] = useState(92);
+  const [quality, setQuality] = useState(100);
   const [compareId, setCompareId] = useState<string | null>(null);
   const [compareMode, setCompareMode] = useState<"slider" | "side">("slider");
   const [sliderPos, setSliderPos] = useState(50);
