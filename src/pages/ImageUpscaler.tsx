@@ -176,6 +176,17 @@ const ImageUpscaler = () => {
     [],
   );
 
+  // Warn before leaving / refreshing while upscaling — and reduce chance of accidental reload pulls on mobile.
+  useEffect(() => {
+    if (!running) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [running]);
+
   const addFiles = useCallback((files: FileList | File[]) => {
     const incoming = Array.from(files);
     const valid: Item[] = [];
