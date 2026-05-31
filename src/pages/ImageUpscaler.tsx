@@ -260,13 +260,13 @@ const ImageUpscaler = () => {
                 : p,
             ),
           );
-        } catch (e: any) {
+        } catch (e: unknown) {
           console.error(e);
           if (abortRef.current?.signal.aborted || cancelRef.current) {
             setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "queued", progress: 0 } : p)));
             break;
           }
-          setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "error", error: e?.message || "Failed" } : p)));
+          setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "error", error: getErrorMessage(e) } : p)));
         } finally {
           abortRef.current = null;
         }
