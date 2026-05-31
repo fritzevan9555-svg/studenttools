@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine, Sparkles, X, TypeIcon, Search, Scissors } from "lucide-react";
+import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine, Sparkles, X, TypeIcon, Search, Scissors, Maximize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
@@ -190,6 +190,14 @@ const TOOLS = [
     description: "Erase image backgrounds automatically and download a transparent PNG.",
     long: "Upload a JPG, PNG or WEBP and let our background remover isolate the subject. The result is delivered as a clean, transparent PNG ready for design work.",
     cta: "Open remover",
+  },
+  {
+    to: "/image-upscaler",
+    icon: Maximize2,
+    title: "AI Image Upscaler",
+    description: "Enlarge images 2x, 3x, 4x or 8x with ESRGAN running locally.",
+    long: "An on-device ESRGAN model upscales your photos with crisp detail. Compare before and after, export as PNG, JPG or WebP — nothing ever leaves your browser.",
+    cta: "Open upscaler",
   },
 ] as const;
 

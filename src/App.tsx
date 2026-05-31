@@ -12,6 +12,7 @@ import HandText from "./pages/HandText.tsx";
 import WritingErrorAdder from "./pages/WritingErrorAdder.tsx";
 import SimilarityChecker from "./pages/SimilarityChecker.tsx";
 import BackgroundRemover from "./pages/BackgroundRemover.tsx";
+import ImageUpscaler from "./pages/ImageUpscaler.tsx";
 
 const queryClient = new QueryClient();
 
@@ -32,6 +33,7 @@ const App = () => (
           <Route path="/writing-error-adder" element={<WritingErrorAdder />} />
           <Route path="/similarity-checker" element={<SimilarityChecker />} />
           <Route path="/background-remover" element={<BackgroundRemover />} />
+          <Route path="/image-upscaler" element={<ImageUpscaler />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
