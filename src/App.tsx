@@ -31,6 +31,7 @@ const App = () => (
           <Route path="/handtext" element={<HandText />} />
           <Route path="/writing-error-adder" element={<WritingErrorAdder />} />
           <Route path="/similarity-checker" element={<SimilarityChecker />} />
+          <Route path="/background-remover" element={<BackgroundRemover />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
