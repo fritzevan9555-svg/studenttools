@@ -11,6 +11,7 @@ import MediaCompressor from "./pages/MediaCompressor.tsx";
 import HandText from "./pages/HandText.tsx";
 import WritingErrorAdder from "./pages/WritingErrorAdder.tsx";
 import SimilarityChecker from "./pages/SimilarityChecker.tsx";
+import BackgroundRemover from "./pages/BackgroundRemover.tsx";
 
 const queryClient = new QueryClient();
 
