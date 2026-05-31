@@ -9,13 +9,33 @@ import { Slider } from "@/components/ui/slider";
 import JSZip from "jszip";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import type { Tensor3D } from "@tensorflow/tfjs";
 
 const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_OUTPUT_PIXELS = 24_000_000;
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
 type Scale = 2 | 3 | 4 | 8;
 type Format = "png" | "jpeg" | "webp";
 type ItemStatus = "queued" | "processing" | "done" | "error";
+
+const PATCH_SIZE_BY_SCALE: Record<Scale, number> = { 2: 64, 3: 48, 4: 32, 8: 24 };
+
+interface UpscalerInstance {
+  upscale: (
+    image: HTMLImageElement,
+    options: {
+      patchSize: number;
+      padding: number;
+      output: "tensor";
+      awaitNextFrame: boolean;
+      signal: AbortSignal;
+      progress: (p: number) => void;
+    },
+  ) => Promise<Tensor3D>;
+  abort?: () => void;
+  dispose?: () => Promise<void>;
+}
 
 interface Item {
   id: string;
@@ -35,7 +55,7 @@ interface Item {
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 // Lazy model loader — only fetches weights when a scale is first used.
-const modelCache: Partial<Record<Scale, Promise<any>>> = {};
+const modelCache: Partial<Record<Scale, Promise<unknown>>> = {};
 const loadModel = (scale: Scale) => {
   if (!modelCache[scale]) {
     modelCache[scale] = (async () => {
@@ -50,18 +70,22 @@ const loadModel = (scale: Scale) => {
   return modelCache[scale]!;
 };
 
-let upscalerInstance: any = null;
+let upscalerInstance: UpscalerInstance | null = null;
 let upscalerScale: Scale | null = null;
-const getUpscaler = async (scale: Scale) => {
+const getUpscaler = async (scale: Scale): Promise<UpscalerInstance> => {
   if (upscalerScale !== scale) {
+    if (upscalerInstance?.dispose) {
+      await upscalerInstance.dispose().catch(() => undefined);
+    }
     const [{ default: Upscaler }, model] = await Promise.all([
       import("upscaler"),
       loadModel(scale),
     ]);
-    upscalerInstance = new Upscaler({ model });
+    const UpscalerClass = Upscaler as new (opts: { model: unknown }) => UpscalerInstance;
+    upscalerInstance = new UpscalerClass({ model });
     upscalerScale = scale;
   }
-  return upscalerInstance;
+  return upscalerInstance!;
 };
 
 const blobFromCanvas = (canvas: HTMLCanvasElement, format: Format, quality: number) =>
@@ -72,6 +96,36 @@ const blobFromCanvas = (canvas: HTMLCanvasElement, format: Format, quality: numb
       format === "png" ? undefined : quality,
     );
   });
+
+const renderTensorToBlob = async (tensor: Tensor3D, format: Format, quality: number) => {
+  const tf = await import("@tensorflow/tfjs");
+  const [, width] = tensor.shape;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = tensor.shape[0];
+  try {
+    await tf.browser.toPixels(tensor, canvas);
+    return {
+      blob: await blobFromCanvas(canvas, format, quality),
+      width: canvas.width,
+      height: canvas.height,
+    };
+  } finally {
+    tensor.dispose?.();
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+};
+
+const getScaleLimitMessage = (width: number, height: number, scale: Scale) => {
+  const outputPixels = width * height * scale * scale;
+  if (outputPixels <= MAX_OUTPUT_PIXELS) return null;
+  const maxSide = Math.floor(Math.sqrt(MAX_OUTPUT_PIXELS / (scale * scale)));
+  return `Too large for ${scale}x local AI upscaling. Try ${Math.max(1, maxSide)}×${Math.max(1, maxSide)} px or smaller, or choose a lower scale.`;
+};
+
+const getErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : "Failed";
 
 const ImageUpscaler = () => {
   const [items, setItems] = useState<Item[]>([]);
@@ -85,6 +139,7 @@ const ImageUpscaler = () => {
   const [sliderPos, setSliderPos] = useState(50);
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     document.title = "AI Image Upscaler — local, free, in your browser";
@@ -106,6 +161,8 @@ const ImageUpscaler = () => {
         URL.revokeObjectURL(i.originalUrl);
         if (i.resultUrl) URL.revokeObjectURL(i.resultUrl);
       });
+      abortRef.current?.abort();
+      upscalerInstance?.dispose?.().catch(() => undefined);
     },
     [],
   );
@@ -164,8 +221,10 @@ const ImageUpscaler = () => {
       for (const item of items) {
         if (cancelRef.current) break;
         if (item.status === "done") continue;
-        setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "processing", progress: 0, error: undefined } : p)));
+        if (item.resultUrl) URL.revokeObjectURL(item.resultUrl);
+        setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "processing", progress: 0, resultUrl: undefined, resultW: undefined, resultH: undefined, error: undefined } : p)));
         try {
+          abortRef.current = new AbortController();
           // Load HTMLImageElement
           const img = await new Promise<HTMLImageElement>((resolve, reject) => {
             const i = new Image();
@@ -175,44 +234,41 @@ const ImageUpscaler = () => {
             i.src = item.originalUrl;
           });
 
-          // Upscale → returns base64 src by default
-          const result: string = await upscaler.upscale(img, {
-            patchSize: 64,
+          const sizeError = getScaleLimitMessage(img.naturalWidth, img.naturalHeight, scale);
+          if (sizeError) throw new Error(sizeError);
+
+          // Tensor output avoids the extra full-size base64 image copy that commonly crashes browsers.
+          const result = await upscaler.upscale(img, {
+            patchSize: PATCH_SIZE_BY_SCALE[scale],
             padding: 2,
-            output: "base64",
+            output: "tensor",
+            awaitNextFrame: true,
+            signal: abortRef.current.signal,
             progress: (p: number) => {
               const pct = Math.round(p * 100);
               setItems((prev) => prev.map((px) => (px.id === item.id ? { ...px, progress: pct } : px)));
             },
           });
 
-          // Decode upscaled image, re-encode in requested format
-          const up = await new Promise<HTMLImageElement>((resolve, reject) => {
-            const i = new Image();
-            i.onload = () => resolve(i);
-            i.onerror = () => reject(new Error("Decode failed"));
-            i.src = result;
-          });
-
-          const canvas = document.createElement("canvas");
-          canvas.width = up.naturalWidth;
-          canvas.height = up.naturalHeight;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) throw new Error("Canvas unsupported");
-          ctx.drawImage(up, 0, 0);
-          const blob = await blobFromCanvas(canvas, format, quality / 100);
+          const { blob, width, height } = await renderTensorToBlob(result, format, quality / 100);
           const url = URL.createObjectURL(blob);
 
           setItems((prev) =>
             prev.map((p) =>
               p.id === item.id
-                ? { ...p, status: "done", progress: 100, resultUrl: url, resultW: up.naturalWidth, resultH: up.naturalHeight }
+                ? { ...p, status: "done", progress: 100, resultUrl: url, resultW: width, resultH: height }
                 : p,
             ),
           );
-        } catch (e: any) {
+        } catch (e: unknown) {
           console.error(e);
-          setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "error", error: e?.message || "Failed" } : p)));
+          if (abortRef.current?.signal.aborted || cancelRef.current) {
+            setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "queued", progress: 0 } : p)));
+            break;
+          }
+          setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "error", error: getErrorMessage(e) } : p)));
+        } finally {
+          abortRef.current = null;
         }
       }
     } finally {
@@ -222,6 +278,8 @@ const ImageUpscaler = () => {
 
   const cancel = () => {
     cancelRef.current = true;
+    abortRef.current?.abort();
+    upscalerInstance?.abort?.();
   };
 
   const extFor = (f: Format) => (f === "jpeg" ? "jpg" : f);
