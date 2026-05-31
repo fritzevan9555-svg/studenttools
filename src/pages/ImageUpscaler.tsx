@@ -20,6 +20,27 @@ type ItemStatus = "queued" | "processing" | "done" | "error";
 
 const PATCH_SIZE_BY_SCALE: Record<Scale, number> = { 2: 64, 3: 48, 4: 32, 8: 24 };
 
+interface TensorLike {
+  shape: number[];
+  dispose?: () => void;
+}
+
+interface UpscalerInstance {
+  upscale: (
+    image: HTMLImageElement,
+    options: {
+      patchSize: number;
+      padding: number;
+      output: "tensor";
+      awaitNextFrame: boolean;
+      signal: AbortSignal;
+      progress: (p: number) => void;
+    },
+  ) => Promise<TensorLike>;
+  abort?: () => void;
+  dispose?: () => Promise<void>;
+}
+
 interface Item {
   id: string;
   file: File;
@@ -38,7 +59,7 @@ interface Item {
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 // Lazy model loader — only fetches weights when a scale is first used.
-const modelCache: Partial<Record<Scale, Promise<any>>> = {};
+const modelCache: Partial<Record<Scale, Promise<unknown>>> = {};
 const loadModel = (scale: Scale) => {
   if (!modelCache[scale]) {
     modelCache[scale] = (async () => {
@@ -53,7 +74,7 @@ const loadModel = (scale: Scale) => {
   return modelCache[scale]!;
 };
 
-let upscalerInstance: any = null;
+let upscalerInstance: UpscalerInstance | null = null;
 let upscalerScale: Scale | null = null;
 const getUpscaler = async (scale: Scale) => {
   if (upscalerScale !== scale) {
@@ -64,7 +85,8 @@ const getUpscaler = async (scale: Scale) => {
       import("upscaler"),
       loadModel(scale),
     ]);
-    upscalerInstance = new Upscaler({ model });
+    const UpscalerClass = Upscaler as new (opts: { model: unknown }) => UpscalerInstance;
+    upscalerInstance = new UpscalerClass({ model });
     upscalerScale = scale;
   }
   return upscalerInstance;
@@ -79,7 +101,7 @@ const blobFromCanvas = (canvas: HTMLCanvasElement, format: Format, quality: numb
     );
   });
 
-const renderTensorToBlob = async (tensor: any, format: Format, quality: number) => {
+const renderTensorToBlob = async (tensor: TensorLike, format: Format, quality: number) => {
   const tf = await import("@tensorflow/tfjs");
   const [, width] = tensor.shape;
   const canvas = document.createElement("canvas");
@@ -105,6 +127,9 @@ const getScaleLimitMessage = (width: number, height: number, scale: Scale) => {
   const maxSide = Math.floor(Math.sqrt(MAX_OUTPUT_PIXELS / (scale * scale)));
   return `Too large for ${scale}x local AI upscaling. Try ${Math.max(1, maxSide)}×${Math.max(1, maxSide)} px or smaller, or choose a lower scale.`;
 };
+
+const getErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : "Failed";
 
 const ImageUpscaler = () => {
   const [items, setItems] = useState<Item[]>([]);
