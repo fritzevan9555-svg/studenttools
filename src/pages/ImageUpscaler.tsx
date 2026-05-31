@@ -10,7 +10,7 @@ import JSZip from "jszip";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
-const MAX_BYTES = 15 * 1024 * 1024;
+const MAX_BYTES = 50 * 1024 * 1024;
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
 type Scale = 2 | 3 | 4 | 8;
@@ -119,7 +119,7 @@ const ImageUpscaler = () => {
         continue;
       }
       if (f.size > MAX_BYTES) {
-        toast({ title: "Skipped", description: `${f.name}: larger than 15 MB`, variant: "destructive" });
+        toast({ title: "Skipped", description: `${f.name}: larger than 50 MB`, variant: "destructive" });
         continue;
       }
       const url = URL.createObjectURL(f);
@@ -382,7 +382,7 @@ const ImageUpscaler = () => {
           </div>
           <h2 className="text-lg font-semibold">Drag & drop images</h2>
           <p className="text-muted-foreground mt-1 text-sm">
-            or <span className="text-primary font-medium">click to browse</span> · JPG, PNG, WEBP · up to 15 MB each
+            or <span className="text-primary font-medium">click to browse</span> · JPG, PNG, WEBP · up to 50 MB each
           </p>
           <input
             ref={inputRef}
