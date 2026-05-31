@@ -119,7 +119,7 @@ const ImageUpscaler = () => {
         continue;
       }
       if (f.size > MAX_BYTES) {
-        toast({ title: "Skipped", description: `${f.name}: larger than 15 MB`, variant: "destructive" });
+        toast({ title: "Skipped", description: `${f.name}: larger than 50 MB`, variant: "destructive" });
         continue;
       }
       const url = URL.createObjectURL(f);
