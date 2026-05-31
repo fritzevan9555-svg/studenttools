@@ -118,6 +118,7 @@ const ImageUpscaler = () => {
   const [sliderPos, setSliderPos] = useState(50);
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     document.title = "AI Image Upscaler — local, free, in your browser";
@@ -139,6 +140,8 @@ const ImageUpscaler = () => {
         URL.revokeObjectURL(i.originalUrl);
         if (i.resultUrl) URL.revokeObjectURL(i.resultUrl);
       });
+      abortRef.current?.abort();
+      upscalerInstance?.dispose?.().catch(() => undefined);
     },
     [],
   );
