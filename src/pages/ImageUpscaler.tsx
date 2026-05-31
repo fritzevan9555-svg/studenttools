@@ -382,7 +382,7 @@ const ImageUpscaler = () => {
           </div>
           <h2 className="text-lg font-semibold">Drag & drop images</h2>
           <p className="text-muted-foreground mt-1 text-sm">
-            or <span className="text-primary font-medium">click to browse</span> · JPG, PNG, WEBP · up to 15 MB each
+            or <span className="text-primary font-medium">click to browse</span> · JPG, PNG, WEBP · up to 50 MB each
           </p>
           <input
             ref={inputRef}
