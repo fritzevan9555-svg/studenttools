@@ -137,11 +137,44 @@ const renderTensorToBlob = async (tensor: Tensor3D, format: Format, quality: num
   }
 };
 
+const getMaxOutputPixels = (scale: Scale) =>
+  IS_MOBILE ? MOBILE_MAX_OUTPUT_PIXELS_BY_SCALE[scale] : DESKTOP_MAX_OUTPUT_PIXELS;
+
 const getScaleLimitMessage = (width: number, height: number, scale: Scale) => {
   const outputPixels = width * height * scale * scale;
-  if (outputPixels <= MAX_OUTPUT_PIXELS) return null;
-  const maxSide = Math.floor(Math.sqrt(MAX_OUTPUT_PIXELS / (scale * scale)));
+  const maxOutputPixels = getMaxOutputPixels(scale);
+  if (outputPixels <= maxOutputPixels) return null;
+  const maxSide = Math.floor(Math.sqrt(maxOutputPixels / (scale * scale)));
   return `Too large for ${scale}x local AI upscaling. Try ${Math.max(1, maxSide)}×${Math.max(1, maxSide)} px or smaller, or choose a lower scale.`;
+};
+
+const createMobilePreviewUrl = async (file: File) => {
+  if (!IS_MOBILE) return URL.createObjectURL(file);
+
+  const sourceUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("Could not decode preview"));
+      i.src = sourceUrl;
+    });
+
+    const ratio = Math.min(1, MOBILE_THUMB_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    if (ratio >= 1) return sourceUrl;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
+    canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await blobFromCanvas(canvas, "webp", 0.72);
+    canvas.width = 0;
+    canvas.height = 0;
+    URL.revokeObjectURL(sourceUrl);
+    return URL.createObjectURL(blob);
+  } catch {
+    return sourceUrl;
+  }
 };
 
 const getErrorMessage = (error: unknown) =>
