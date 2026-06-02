@@ -25,10 +25,20 @@ const IS_MOBILE =
 
 // Mobile browsers (esp. iOS Safari) kill the tab aggressively under memory pressure.
 // Use much smaller patches + tighter pixel ceilings to avoid reloads mid-upscale.
-const MAX_OUTPUT_PIXELS = IS_MOBILE ? 4_000_000 : 24_000_000;
+const DESKTOP_MAX_OUTPUT_PIXELS = 24_000_000;
+const MOBILE_MAX_OUTPUT_PIXELS_BY_SCALE: Record<Scale, number> = {
+  2: 2_000_000,
+  3: 1_500_000,
+  4: 1_000_000,
+  8: 750_000,
+};
 const PATCH_SIZE_BY_SCALE: Record<Scale, number> = IS_MOBILE
-  ? { 2: 32, 3: 24, 4: 16, 8: 12 }
+  ? { 2: 16, 3: 12, 4: 8, 8: 8 }
   : { 2: 64, 3: 48, 4: 32, 8: 24 };
+const PADDING_BY_SCALE: Record<Scale, number> = IS_MOBILE
+  ? { 2: 1, 3: 1, 4: 0, 8: 0 }
+  : { 2: 2, 3: 2, 4: 2, 8: 2 };
+const MOBILE_THUMB_MAX_SIDE = 640;
 
 interface UpscalerInstance {
   upscale: (
@@ -51,6 +61,7 @@ interface Item {
   file: File;
   name: string;
   originalUrl: string;
+  previewUrl: string;
   originalW?: number;
   originalH?: number;
   resultUrl?: string;
@@ -79,6 +90,15 @@ const loadModel = (scale: Scale) => {
   return modelCache[scale]!;
 };
 
+const prepareTensorflow = async () => {
+  const tf = await import("@tensorflow/tfjs");
+  if (IS_MOBILE && tf.getBackend() !== "cpu") {
+    await tf.setBackend("cpu").catch(() => undefined);
+  }
+  await tf.ready();
+  return tf;
+};
+
 let upscalerInstance: UpscalerInstance | null = null;
 let upscalerScale: Scale | null = null;
 const getUpscaler = async (scale: Scale): Promise<UpscalerInstance> => {
@@ -86,6 +106,7 @@ const getUpscaler = async (scale: Scale): Promise<UpscalerInstance> => {
     if (upscalerInstance?.dispose) {
       await upscalerInstance.dispose().catch(() => undefined);
     }
+    await prepareTensorflow();
     const [{ default: Upscaler }, model] = await Promise.all([
       import("upscaler"),
       loadModel(scale),
@@ -126,12 +147,59 @@ const renderTensorToBlob = async (tensor: Tensor3D, format: Format, quality: num
   }
 };
 
+const getMaxOutputPixels = (scale: Scale) =>
+  IS_MOBILE ? MOBILE_MAX_OUTPUT_PIXELS_BY_SCALE[scale] : DESKTOP_MAX_OUTPUT_PIXELS;
+
 const getScaleLimitMessage = (width: number, height: number, scale: Scale) => {
   const outputPixels = width * height * scale * scale;
-  if (outputPixels <= MAX_OUTPUT_PIXELS) return null;
-  const maxSide = Math.floor(Math.sqrt(MAX_OUTPUT_PIXELS / (scale * scale)));
+  const maxOutputPixels = getMaxOutputPixels(scale);
+  if (outputPixels <= maxOutputPixels) return null;
+  const maxSide = Math.floor(Math.sqrt(maxOutputPixels / (scale * scale)));
   return `Too large for ${scale}x local AI upscaling. Try ${Math.max(1, maxSide)}×${Math.max(1, maxSide)} px or smaller, or choose a lower scale.`;
 };
+
+const createMobilePreviewUrl = async (sourceUrl: string) => {
+  if (!IS_MOBILE) return sourceUrl;
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("Could not decode preview"));
+      i.src = sourceUrl;
+    });
+
+    const ratio = Math.min(1, MOBILE_THUMB_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    if (ratio >= 1) return sourceUrl;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
+    canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await blobFromCanvas(canvas, "webp", 0.72);
+    canvas.width = 0;
+    canvas.height = 0;
+    return URL.createObjectURL(blob);
+  } catch {
+    return sourceUrl;
+  }
+};
+
+const releaseMobileMemory = async () => {
+  if (!IS_MOBILE) return;
+  await upscalerInstance?.dispose?.().catch(() => undefined);
+  upscalerInstance = null;
+  upscalerScale = null;
+  const tf = await import("@tensorflow/tfjs").catch(() => null);
+  tf?.disposeVariables?.();
+  const engine = tf?.engine?.();
+  engine?.startScope();
+  engine?.endScope();
+  await new Promise((resolve) => window.setTimeout(resolve, 150));
+};
+
+const yieldToBrowser = () =>
+  new Promise((resolve) => window.setTimeout(resolve, IS_MOBILE ? 120 : 0));
 
 const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "Failed";
@@ -168,6 +236,7 @@ const ImageUpscaler = () => {
     () => () => {
       itemsRef.current.forEach((i) => {
         URL.revokeObjectURL(i.originalUrl);
+        if (i.previewUrl !== i.originalUrl) URL.revokeObjectURL(i.previewUrl);
         if (i.resultUrl) URL.revokeObjectURL(i.resultUrl);
       });
       abortRef.current?.abort();
@@ -187,7 +256,7 @@ const ImageUpscaler = () => {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [running]);
 
-  const addFiles = useCallback((files: FileList | File[]) => {
+  const addFiles = useCallback(async (files: FileList | File[]) => {
     const incoming = Array.from(files);
     const valid: Item[] = [];
     for (const f of incoming) {
@@ -200,7 +269,8 @@ const ImageUpscaler = () => {
         continue;
       }
       const url = URL.createObjectURL(f);
-      const item: Item = { id: uid(), file: f, name: f.name, originalUrl: url, status: "queued", progress: 0 };
+      const previewUrl = await createMobilePreviewUrl(url);
+      const item: Item = { id: uid(), file: f, name: f.name, originalUrl: url, previewUrl, status: "queued", progress: 0 };
       const img = new Image();
       img.onload = () => {
         setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, originalW: img.naturalWidth, originalH: img.naturalHeight } : p)));
@@ -216,6 +286,7 @@ const ImageUpscaler = () => {
       const it = prev.find((x) => x.id === id);
       if (it) {
         URL.revokeObjectURL(it.originalUrl);
+        if (it.previewUrl !== it.originalUrl) URL.revokeObjectURL(it.previewUrl);
         if (it.resultUrl) URL.revokeObjectURL(it.resultUrl);
       }
       return prev.filter((x) => x.id !== id);
@@ -226,6 +297,7 @@ const ImageUpscaler = () => {
   const clearAll = () => {
     items.forEach((i) => {
       URL.revokeObjectURL(i.originalUrl);
+      if (i.previewUrl !== i.originalUrl) URL.revokeObjectURL(i.previewUrl);
       if (i.resultUrl) URL.revokeObjectURL(i.resultUrl);
     });
     setItems([]);
@@ -249,7 +321,6 @@ const ImageUpscaler = () => {
     }
 
     try {
-      const upscaler = await getUpscaler(scale);
       for (const item of items) {
         if (cancelRef.current) break;
         if (item.status === "done") continue;
@@ -269,10 +340,12 @@ const ImageUpscaler = () => {
           const sizeError = getScaleLimitMessage(img.naturalWidth, img.naturalHeight, scale);
           if (sizeError) throw new Error(sizeError);
 
+          const upscaler = await getUpscaler(scale);
+
           // Tensor output avoids the extra full-size base64 image copy that commonly crashes browsers.
           const result = await upscaler.upscale(img, {
             patchSize: PATCH_SIZE_BY_SCALE[scale],
-            padding: 2,
+            padding: PADDING_BY_SCALE[scale],
             output: "tensor",
             awaitNextFrame: true,
             signal: abortRef.current.signal,
@@ -301,6 +374,8 @@ const ImageUpscaler = () => {
           setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "error", error: getErrorMessage(e) } : p)));
         } finally {
           abortRef.current = null;
+          await releaseMobileMemory();
+          await yieldToBrowser();
         }
       }
     } finally {
@@ -529,7 +604,7 @@ const ImageUpscaler = () => {
             {items.map((it) => (
               <div key={it.id} className="rounded-2xl border bg-card/70 backdrop-blur-sm overflow-hidden flex flex-col shadow-[var(--shadow-soft)]">
                 <div className="relative aspect-square bg-muted flex items-center justify-center">
-                  <img src={it.resultUrl || it.originalUrl} alt={it.name} className="max-w-full max-h-full object-contain" />
+                  <img src={it.resultUrl || it.previewUrl} alt={it.name} className="max-w-full max-h-full object-contain" />
                   {it.status === "processing" && (
                     <div className="absolute inset-0 bg-background/70 backdrop-blur-sm flex flex-col items-center justify-center gap-2">
                       <Loader2 className="w-6 h-6 animate-spin text-[hsl(var(--accent))]" />
