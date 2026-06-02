@@ -148,10 +148,9 @@ const getScaleLimitMessage = (width: number, height: number, scale: Scale) => {
   return `Too large for ${scale}x local AI upscaling. Try ${Math.max(1, maxSide)}×${Math.max(1, maxSide)} px or smaller, or choose a lower scale.`;
 };
 
-const createMobilePreviewUrl = async (file: File) => {
-  if (!IS_MOBILE) return URL.createObjectURL(file);
+const createMobilePreviewUrl = async (sourceUrl: string) => {
+  if (!IS_MOBILE) return sourceUrl;
 
-  const sourceUrl = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const i = new Image();
@@ -170,7 +169,6 @@ const createMobilePreviewUrl = async (file: File) => {
     const blob = await blobFromCanvas(canvas, "webp", 0.72);
     canvas.width = 0;
     canvas.height = 0;
-    URL.revokeObjectURL(sourceUrl);
     return URL.createObjectURL(blob);
   } catch {
     return sourceUrl;
@@ -244,7 +242,7 @@ const ImageUpscaler = () => {
         continue;
       }
       const url = URL.createObjectURL(f);
-      const previewUrl = await createMobilePreviewUrl(f);
+      const previewUrl = await createMobilePreviewUrl(url);
       const item: Item = { id: uid(), file: f, name: f.name, originalUrl: url, previewUrl, status: "queued", progress: 0 };
       const img = new Image();
       img.onload = () => {
