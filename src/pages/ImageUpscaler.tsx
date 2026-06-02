@@ -234,6 +234,7 @@ const ImageUpscaler = () => {
     () => () => {
       itemsRef.current.forEach((i) => {
         URL.revokeObjectURL(i.originalUrl);
+        if (i.previewUrl !== i.originalUrl) URL.revokeObjectURL(i.previewUrl);
         if (i.resultUrl) URL.revokeObjectURL(i.resultUrl);
       });
       abortRef.current?.abort();
