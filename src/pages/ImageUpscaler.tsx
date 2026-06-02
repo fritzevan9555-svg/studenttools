@@ -602,7 +602,7 @@ const ImageUpscaler = () => {
             {items.map((it) => (
               <div key={it.id} className="rounded-2xl border bg-card/70 backdrop-blur-sm overflow-hidden flex flex-col shadow-[var(--shadow-soft)]">
                 <div className="relative aspect-square bg-muted flex items-center justify-center">
-                  <img src={it.resultUrl || it.originalUrl} alt={it.name} className="max-w-full max-h-full object-contain" />
+                  <img src={it.resultUrl || it.previewUrl} alt={it.name} className="max-w-full max-h-full object-contain" />
                   {it.status === "processing" && (
                     <div className="absolute inset-0 bg-background/70 backdrop-blur-sm flex flex-col items-center justify-center gap-2">
                       <Loader2 className="w-6 h-6 animate-spin text-[hsl(var(--accent))]" />
