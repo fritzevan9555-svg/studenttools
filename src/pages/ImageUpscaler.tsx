@@ -594,8 +594,8 @@ const ImageUpscaler = () => {
                   <Sparkles className="w-4 h-4" /> Upscale {scale}x
                 </Button>
               ) : (
-                <Button variant="outline" onClick={cancel}>
-                  <X className="w-4 h-4" /> Stop
+                <Button variant="destructive" onClick={cancel}>
+                  <X className="w-4 h-4" /> Stop & free memory
                 </Button>
               )}
               {doneCount > 1 && (
