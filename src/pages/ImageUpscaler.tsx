@@ -231,7 +231,7 @@ const ImageUpscaler = () => {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [running]);
 
-  const addFiles = useCallback((files: FileList | File[]) => {
+  const addFiles = useCallback(async (files: FileList | File[]) => {
     const incoming = Array.from(files);
     const valid: Item[] = [];
     for (const f of incoming) {
@@ -244,7 +244,8 @@ const ImageUpscaler = () => {
         continue;
       }
       const url = URL.createObjectURL(f);
-      const item: Item = { id: uid(), file: f, name: f.name, originalUrl: url, status: "queued", progress: 0 };
+      const previewUrl = await createMobilePreviewUrl(f);
+      const item: Item = { id: uid(), file: f, name: f.name, originalUrl: url, previewUrl, status: "queued", progress: 0 };
       const img = new Image();
       img.onload = () => {
         setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, originalW: img.naturalWidth, originalH: img.naturalHeight } : p)));
@@ -260,6 +261,7 @@ const ImageUpscaler = () => {
       const it = prev.find((x) => x.id === id);
       if (it) {
         URL.revokeObjectURL(it.originalUrl);
+        if (it.previewUrl !== it.originalUrl) URL.revokeObjectURL(it.previewUrl);
         if (it.resultUrl) URL.revokeObjectURL(it.resultUrl);
       }
       return prev.filter((x) => x.id !== id);
@@ -270,6 +272,7 @@ const ImageUpscaler = () => {
   const clearAll = () => {
     items.forEach((i) => {
       URL.revokeObjectURL(i.originalUrl);
+      if (i.previewUrl !== i.originalUrl) URL.revokeObjectURL(i.previewUrl);
       if (i.resultUrl) URL.revokeObjectURL(i.resultUrl);
     });
     setItems([]);
