@@ -191,6 +191,7 @@ const releaseMobileMemory = async () => {
   upscalerInstance = null;
   upscalerScale = null;
   const tf = await import("@tensorflow/tfjs").catch(() => null);
+  tf?.disposeVariables?.();
   tf?.engine?.().startScope();
   tf?.engine?.().endScope();
   await new Promise((resolve) => window.setTimeout(resolve, 150));
