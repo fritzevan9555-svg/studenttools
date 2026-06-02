@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine, Sparkles, X, TypeIcon, Search, Scissors, Maximize2 } from "lucide-react";
+import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine, Sparkles, X, TypeIcon, Search, Scissors, Maximize2, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
@@ -198,6 +198,14 @@ const TOOLS = [
     description: "Enlarge images 2x, 3x, 4x or 8x with ESRGAN running locally.",
     long: "An on-device ESRGAN model upscales your photos with crisp detail. Compare before and after, export as PNG, JPG or WebP — nothing ever leaves your browser.",
     cta: "Open upscaler",
+  },
+  {
+    to: "/tools/paraphraser-humanizer",
+    icon: Wand2,
+    title: "Paraphraser & Humanizer",
+    description: "Rewrite, humanize, simplify or polish text with tone & strength controls.",
+    long: "A precise rewrite studio. Paraphrase, humanize, improve clarity, simplify or change tone — all while preserving meaning, citations and your original intent.",
+    cta: "Open rewriter",
   },
 ] as const;
 
