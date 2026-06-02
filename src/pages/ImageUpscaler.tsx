@@ -175,6 +175,20 @@ const createMobilePreviewUrl = async (sourceUrl: string) => {
   }
 };
 
+const releaseMobileMemory = async () => {
+  if (!IS_MOBILE) return;
+  await upscalerInstance?.dispose?.().catch(() => undefined);
+  upscalerInstance = null;
+  upscalerScale = null;
+  const tf = await import("@tensorflow/tfjs").catch(() => null);
+  tf?.engine?.().startScope();
+  tf?.engine?.().endScope();
+  await new Promise((resolve) => window.setTimeout(resolve, 150));
+};
+
+const yieldToBrowser = () =>
+  new Promise((resolve) => window.setTimeout(resolve, IS_MOBILE ? 120 : 0));
+
 const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "Failed";
 
