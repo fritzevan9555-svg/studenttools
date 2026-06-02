@@ -319,7 +319,6 @@ const ImageUpscaler = () => {
     }
 
     try {
-      const upscaler = await getUpscaler(scale);
       for (const item of items) {
         if (cancelRef.current) break;
         if (item.status === "done") continue;
@@ -339,10 +338,12 @@ const ImageUpscaler = () => {
           const sizeError = getScaleLimitMessage(img.naturalWidth, img.naturalHeight, scale);
           if (sizeError) throw new Error(sizeError);
 
+          const upscaler = await getUpscaler(scale);
+
           // Tensor output avoids the extra full-size base64 image copy that commonly crashes browsers.
           const result = await upscaler.upscale(img, {
             patchSize: PATCH_SIZE_BY_SCALE[scale],
-            padding: 2,
+            padding: PADDING_BY_SCALE[scale],
             output: "tensor",
             awaitNextFrame: true,
             signal: abortRef.current.signal,
@@ -371,6 +372,8 @@ const ImageUpscaler = () => {
           setItems((prev) => prev.map((p) => (p.id === item.id ? { ...p, status: "error", error: getErrorMessage(e) } : p)));
         } finally {
           abortRef.current = null;
+          await releaseMobileMemory();
+          await yieldToBrowser();
         }
       }
     } finally {
