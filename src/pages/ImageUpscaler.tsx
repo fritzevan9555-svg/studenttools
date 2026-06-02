@@ -25,10 +25,20 @@ const IS_MOBILE =
 
 // Mobile browsers (esp. iOS Safari) kill the tab aggressively under memory pressure.
 // Use much smaller patches + tighter pixel ceilings to avoid reloads mid-upscale.
-const MAX_OUTPUT_PIXELS = IS_MOBILE ? 4_000_000 : 24_000_000;
+const DESKTOP_MAX_OUTPUT_PIXELS = 24_000_000;
+const MOBILE_MAX_OUTPUT_PIXELS_BY_SCALE: Record<Scale, number> = {
+  2: 2_000_000,
+  3: 1_500_000,
+  4: 1_000_000,
+  8: 750_000,
+};
 const PATCH_SIZE_BY_SCALE: Record<Scale, number> = IS_MOBILE
-  ? { 2: 32, 3: 24, 4: 16, 8: 12 }
+  ? { 2: 16, 3: 12, 4: 8, 8: 8 }
   : { 2: 64, 3: 48, 4: 32, 8: 24 };
+const PADDING_BY_SCALE: Record<Scale, number> = IS_MOBILE
+  ? { 2: 1, 3: 1, 4: 0, 8: 0 }
+  : { 2: 2, 3: 2, 4: 2, 8: 2 };
+const MOBILE_THUMB_MAX_SIDE = 640;
 
 interface UpscalerInstance {
   upscale: (
@@ -51,6 +61,7 @@ interface Item {
   file: File;
   name: string;
   originalUrl: string;
+  previewUrl: string;
   originalW?: number;
   originalH?: number;
   resultUrl?: string;
