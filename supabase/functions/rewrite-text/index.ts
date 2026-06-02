@@ -1,0 +1,201 @@
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+
+const LOVABLE_AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
+const MODEL = "google/gemini-3-flash-preview";
+const MAX_CHARS = 5000;
+
+type Strength = "light" | "balanced" | "strong";
+
+interface RewriteRequest {
+  text: string;
+  rewriteType: string;
+  strength: Strength;
+  tone: string;
+  language: string;
+  preserveMeaning: boolean;
+  keepFormatting: boolean;
+  improveGrammar: boolean;
+  removeRepetition: boolean;
+  varySentenceStructure: boolean;
+  keepCitationsAndQuotes: boolean;
+}
+
+const REWRITE_TYPE_INSTRUCTIONS: Record<string, string> = {
+  paraphrase: "Paraphrase the text. Focus on rewording, sentence structure, and clarity while preserving the same meaning. Avoid unnecessary expansion.",
+  humanize: "Make the text sound more natural and less robotic. Vary sentence rhythm, reduce repetitive phrasing, and use more natural transitions. Keep the user's original intent and facts intact. Do NOT claim or imply this is guaranteed to bypass AI detection.",
+  clarity: "Improve the clarity of the text. Make sentences easier to read, resolve ambiguity, and tighten phrasing without changing meaning.",
+  simplify: "Simplify the text. Use plain, accessible language. Shorten complex sentences. Preserve all facts and meaning.",
+  formal: "Rewrite the text in a more formal register. Avoid contractions and casual phrasing.",
+  casual: "Rewrite the text in a more casual, conversational register. Do not become unprofessional or overly slangy unless the original supports that.",
+  shorten: "Shorten the text while preserving all key information, facts, and meaning. Remove redundancy and filler.",
+  expand: "Expand the text with relevant elaboration and clearer explanation. Do NOT invent facts, statistics, or citations.",
+};
+
+const TONE_INSTRUCTIONS: Record<string, string> = {
+  neutral: "Use a neutral, balanced tone.",
+  professional: "Use a professional tone suitable for business communication.",
+  academic: "Use a formal academic tone: precise, clear, and measured. Do not fabricate citations. Preserve existing citations exactly.",
+  friendly: "Use a warm, friendly tone.",
+  confident: "Use a confident, assertive tone without being arrogant.",
+  conversational: "Use a conversational tone, as if speaking to the reader.",
+  persuasive: "Use a persuasive tone, but stay grounded in the facts of the original text.",
+};
+
+function buildSystemPrompt(opts: RewriteRequest): string {
+  const typeInstr = REWRITE_TYPE_INSTRUCTIONS[opts.rewriteType] ?? REWRITE_TYPE_INSTRUCTIONS.paraphrase;
+  const toneInstr = TONE_INSTRUCTIONS[opts.tone] ?? TONE_INSTRUCTIONS.neutral;
+
+  const strengthInstr = opts.strength === "light"
+    ? "Apply LIGHT changes: small wording improvements only. Keep most sentence structures intact."
+    : opts.strength === "strong"
+    ? "Apply STRONG changes: deeper restructuring of sentences and paragraphs while strictly preserving meaning."
+    : "Apply BALANCED changes: moderate rewriting that preserves the original tone where appropriate.";
+
+  const langInstr = opts.language === "auto"
+    ? "Detect the language of the original text and write the rewrite in that same language."
+    : `Write the rewrite in ${opts.language}.`;
+
+  const flags: string[] = [];
+  if (opts.preserveMeaning) flags.push("Preserve the original meaning strictly. Do not add, remove, or alter facts.");
+  if (opts.keepFormatting) flags.push("Preserve formatting: paragraph breaks, lists, headings, line breaks.");
+  if (opts.improveGrammar) flags.push("Fix grammar, spelling, and punctuation errors.");
+  if (opts.removeRepetition) flags.push("Remove repetitive words, phrases, and ideas.");
+  if (opts.varySentenceStructure) flags.push("Vary sentence length and structure to improve rhythm.");
+  if (opts.keepCitationsAndQuotes) flags.push("Keep all citations, references, and quoted material EXACTLY as in the original (verbatim, including punctuation and brackets).");
+
+  return [
+    "You are a professional writing editor. Rewrite the user's text according to the selected settings.",
+    "Always: preserve the original meaning, facts, names, numbers, citations, and quoted material. Improve readability, sentence rhythm, clarity, and natural flow. Do not add unsupported claims. Do not remove important details. Do not claim the text is guaranteed to bypass AI detection.",
+    `Rewrite mode: ${typeInstr}`,
+    `Tone: ${toneInstr}`,
+    `Strength: ${strengthInstr}`,
+    `Language: ${langInstr}`,
+    flags.length ? `Additional constraints:\n- ${flags.join("\n- ")}` : "",
+    "Return ONLY the rewritten text. No preamble, no explanation, no markdown fences.",
+  ].filter(Boolean).join("\n\n");
+}
+
+function wordCount(s: string): number {
+  const t = s.trim();
+  return t ? t.split(/\s+/).length : 0;
+}
+
+function changeLevel(orig: string, rewritten: string): string {
+  const a = new Set(orig.toLowerCase().split(/\s+/).filter(Boolean));
+  const b = rewritten.toLowerCase().split(/\s+/).filter(Boolean);
+  if (b.length === 0) return "none";
+  let overlap = 0;
+  for (const w of b) if (a.has(w)) overlap++;
+  const ratio = overlap / b.length;
+  if (ratio > 0.85) return "light";
+  if (ratio > 0.6) return "moderate";
+  return "strong";
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  const apiKey = Deno.env.get("LOVABLE_API_KEY");
+  if (!apiKey) {
+    return new Response(
+      JSON.stringify({ error: "Rewriter is not configured (missing LOVABLE_API_KEY)." }),
+      { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+
+  try {
+    const body = (await req.json()) as Partial<RewriteRequest>;
+    const text = typeof body.text === "string" ? body.text : "";
+    if (!text.trim()) {
+      return new Response(
+        JSON.stringify({ error: "Please provide some text to rewrite." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+    if (text.length > MAX_CHARS) {
+      return new Response(
+        JSON.stringify({ error: `Text is too long. Maximum is ${MAX_CHARS.toLocaleString()} characters.` }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    const opts: RewriteRequest = {
+      text,
+      rewriteType: body.rewriteType || "paraphrase",
+      strength: (body.strength as Strength) || "balanced",
+      tone: body.tone || "neutral",
+      language: body.language || "auto",
+      preserveMeaning: body.preserveMeaning !== false,
+      keepFormatting: !!body.keepFormatting,
+      improveGrammar: !!body.improveGrammar,
+      removeRepetition: !!body.removeRepetition,
+      varySentenceStructure: !!body.varySentenceStructure,
+      keepCitationsAndQuotes: !!body.keepCitationsAndQuotes,
+    };
+
+    const systemPrompt = buildSystemPrompt(opts);
+
+    const upstream = await fetch(LOVABLE_AI_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Lovable-API-Key": apiKey,
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: text },
+        ],
+      }),
+    });
+
+    if (upstream.status === 429) {
+      return new Response(
+        JSON.stringify({ error: "Rate limit reached. Please wait a moment and try again." }),
+        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+    if (upstream.status === 402) {
+      return new Response(
+        JSON.stringify({ error: "AI credits exhausted. Please add credits in Settings → Workspace → Usage." }),
+        { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+    if (!upstream.ok) {
+      const t = await upstream.text();
+      return new Response(
+        JSON.stringify({ error: `AI gateway error (${upstream.status}).`, details: t.slice(0, 500) }),
+        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    const data = await upstream.json();
+    let rewritten: string = data?.choices?.[0]?.message?.content ?? "";
+    rewritten = rewritten.replace(/^```[a-zA-Z]*\n?|\n?```$/g, "").trim();
+
+    if (!rewritten) {
+      return new Response(
+        JSON.stringify({ error: "The model returned an empty response. Please try again." }),
+        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    return new Response(
+      JSON.stringify({
+        rewrittenText: rewritten,
+        stats: {
+          originalWordCount: wordCount(text),
+          rewrittenWordCount: wordCount(rewritten),
+          changeLevel: changeLevel(text, rewritten),
+        },
+      }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  } catch (e) {
+    return new Response(
+      JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+});
