@@ -90,6 +90,15 @@ const loadModel = (scale: Scale) => {
   return modelCache[scale]!;
 };
 
+const prepareTensorflow = async () => {
+  const tf = await import("@tensorflow/tfjs");
+  if (IS_MOBILE && tf.getBackend() !== "cpu") {
+    await tf.setBackend("cpu").catch(() => undefined);
+  }
+  await tf.ready();
+  return tf;
+};
+
 let upscalerInstance: UpscalerInstance | null = null;
 let upscalerScale: Scale | null = null;
 const getUpscaler = async (scale: Scale): Promise<UpscalerInstance> => {
@@ -97,6 +106,7 @@ const getUpscaler = async (scale: Scale): Promise<UpscalerInstance> => {
     if (upscalerInstance?.dispose) {
       await upscalerInstance.dispose().catch(() => undefined);
     }
+    await prepareTensorflow();
     const [{ default: Upscaler }, model] = await Promise.all([
       import("upscaler"),
       loadModel(scale),
