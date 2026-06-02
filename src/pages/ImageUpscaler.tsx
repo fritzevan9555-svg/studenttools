@@ -384,11 +384,23 @@ const ImageUpscaler = () => {
     }
   };
 
-  const cancel = () => {
+  const cancel = useCallback(() => {
+    if (cancelRef.current) return;
     cancelRef.current = true;
-    abortRef.current?.abort();
-    upscalerInstance?.abort?.();
-  };
+    try { abortRef.current?.abort(); } catch { /* ignore */ }
+    try { upscalerInstance?.abort?.(); } catch { /* ignore */ }
+    // Immediately reset any in-flight/queued items in the UI
+    setItems((prev) =>
+      prev.map((p) =>
+        p.status === "processing" || p.status === "queued"
+          ? { ...p, status: "queued", progress: 0, error: undefined }
+          : p,
+      ),
+    );
+    // Free GPU/CPU tensors and dispose the upscaler right away
+    void releaseMobileMemory();
+    toast({ title: "Stopped", description: "Upscaling cancelled — memory freed." });
+  }, []);
 
   const extFor = (f: Format) => (f === "jpeg" ? "jpg" : f);
 
