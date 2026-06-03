@@ -387,66 +387,28 @@ const ImageUpscaler = () => {
                     className="w-full max-h-[560px] object-contain"
                   />
                   {running && (
-                    <div className="absolute inset-0 bg-background/60 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
-                      <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                      <p className="text-sm text-muted-foreground">
-                        Enhancing with AI… this can take 20–60 seconds.
-                      </p>
+                    <div className="absolute inset-0 bg-background/70 backdrop-blur-sm flex items-center justify-center p-6">
+                      <ProcessingStatus phase={phase} elapsed={elapsed} scale={scale} />
                     </div>
                   )}
                 </div>
               ) : (
                 <div className="space-y-3 p-3">
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground px-2">
-                    <SplitSquareHorizontal className="w-4 h-4" />
-                    Drag the slider to compare
-                  </div>
-                  <div
-                    className="relative w-full rounded-2xl overflow-hidden bg-muted/40 select-none"
-                    style={{ aspectRatio: resultSize ? `${resultSize.w} / ${resultSize.h}` : "16 / 10" }}
-                  >
-                    <img
-                      src={resultUrl}
-                      alt="Upscaled"
-                      className="absolute inset-0 w-full h-full object-contain"
-                      draggable={false}
-                    />
-                    <div
-                      className="absolute inset-y-0 left-0 overflow-hidden"
-                      style={{ width: `${sliderPos}%` }}
-                    >
-                      <img
-                        src={originalUrl}
-                        alt="Original"
-                        className="absolute inset-0 h-full w-auto max-w-none object-contain"
-                        style={{ width: `${(100 / sliderPos) * 100}%` }}
-                        draggable={false}
-                      />
-                    </div>
-                    <div
-                      className="absolute inset-y-0 w-0.5 bg-primary pointer-events-none"
-                      style={{ left: `${sliderPos}%` }}
-                    >
-                      <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-primary text-primary-foreground grid place-items-center shadow-lg">
-                        <SplitSquareHorizontal className="w-4 h-4" />
-                      </div>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={sliderPos}
-                      onChange={(e) => setSliderPos(Number(e.target.value))}
-                      className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
-                      aria-label="Compare slider"
-                    />
-                    <span className="absolute top-2 left-2 text-[10px] uppercase tracking-wider bg-background/80 px-2 py-1 rounded-full">
-                      Original
-                    </span>
-                    <span className="absolute top-2 right-2 text-[10px] uppercase tracking-wider bg-primary text-primary-foreground px-2 py-1 rounded-full">
-                      Upscaled {scale}×
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground px-2">
+                    <span className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-success" />
+                      Done in {elapsed}s — drag the slider to compare
                     </span>
                   </div>
+                  <BeforeAfterSlider
+                    beforeUrl={originalUrl}
+                    afterUrl={resultUrl}
+                    beforeLabel="Original"
+                    afterLabel={`Upscaled ${scale}×`}
+                    aspectRatio={
+                      resultSize ? resultSize.w / resultSize.h : 16 / 10
+                    }
+                  />
                 </div>
               )}
 
