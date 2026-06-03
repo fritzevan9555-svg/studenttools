@@ -9,7 +9,7 @@ import {
   Loader2,
   X,
   AlertCircle,
-  SplitSquareHorizontal,
+  CheckCircle2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,9 +19,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Progress } from "@/components/ui/progress";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { BeforeAfterSlider } from "@/components/BeforeAfterSlider";
+
+type Phase = "idle" | "reading" | "uploading" | "enhancing" | "finalizing" | "done" | "error";
+
+const PHASES: { key: Exclude<Phase, "idle" | "error">; label: string; pct: number }[] = [
+  { key: "reading", label: "Reading file", pct: 10 },
+  { key: "uploading", label: "Sending to AI", pct: 30 },
+  { key: "enhancing", label: "Enhancing image", pct: 75 },
+  { key: "finalizing", label: "Finalizing", pct: 95 },
+  { key: "done", label: "Complete", pct: 100 },
+];
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
@@ -62,10 +74,20 @@ const ImageUpscaler = () => {
   const [scale, setScale] = useState<Scale>(2);
   const [enhancement, setEnhancement] = useState<Enhancement>("default");
   const [running, setRunning] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [sliderPos, setSliderPos] = useState(50);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Live elapsed-time ticker while a job is running
+  useEffect(() => {
+    if (!running) return;
+    const start = Date.now();
+    setElapsed(0);
+    const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 250);
+    return () => window.clearInterval(id);
+  }, [running]);
 
   useEffect(() => {
     document.title = "AI Image Upscaler — sharpen and enlarge with AI";
@@ -123,13 +145,14 @@ const ImageUpscaler = () => {
     setResultUrl(null);
     setResultSize(null);
     setError(null);
-    setSliderPos(50);
+    setPhase("idle");
   };
 
   const upscale = async () => {
     if (!file || !originalUrl || running) return;
     setRunning(true);
     setError(null);
+    setPhase("reading");
     setResultUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
@@ -138,9 +161,15 @@ const ImageUpscaler = () => {
 
     try {
       const dataUrl = await fileToDataUrl(file);
-      const { data, error: fnErr } = await supabase.functions.invoke("upscale-image", {
+      setPhase("uploading");
+      const invokePromise = supabase.functions.invoke("upscale-image", {
         body: { image: dataUrl, scale, enhancement },
       });
+      // Heuristic phase bump while waiting on the model
+      const enhanceTimer = window.setTimeout(() => setPhase("enhancing"), 1200);
+      const { data, error: fnErr } = await invokePromise;
+      window.clearTimeout(enhanceTimer);
+      setPhase("finalizing");
 
       if (fnErr) throw new Error(fnErr.message || "Upscale failed");
       const out = (data as { image?: string; error?: string })?.image;
@@ -155,10 +184,12 @@ const ImageUpscaler = () => {
       } catch {
         setResultSize(null);
       }
+      setPhase("done");
       toast({ title: "Upscaled", description: `Enhanced at ${scale}× successfully.` });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Failed";
       setError(msg);
+      setPhase("error");
       toast({ title: "Failed", description: msg, variant: "destructive" });
     } finally {
       setRunning(false);
@@ -356,66 +387,28 @@ const ImageUpscaler = () => {
                     className="w-full max-h-[560px] object-contain"
                   />
                   {running && (
-                    <div className="absolute inset-0 bg-background/60 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
-                      <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                      <p className="text-sm text-muted-foreground">
-                        Enhancing with AI… this can take 20–60 seconds.
-                      </p>
+                    <div className="absolute inset-0 bg-background/70 backdrop-blur-sm flex items-center justify-center p-6">
+                      <ProcessingStatus phase={phase} elapsed={elapsed} scale={scale} />
                     </div>
                   )}
                 </div>
               ) : (
                 <div className="space-y-3 p-3">
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground px-2">
-                    <SplitSquareHorizontal className="w-4 h-4" />
-                    Drag the slider to compare
-                  </div>
-                  <div
-                    className="relative w-full rounded-2xl overflow-hidden bg-muted/40 select-none"
-                    style={{ aspectRatio: resultSize ? `${resultSize.w} / ${resultSize.h}` : "16 / 10" }}
-                  >
-                    <img
-                      src={resultUrl}
-                      alt="Upscaled"
-                      className="absolute inset-0 w-full h-full object-contain"
-                      draggable={false}
-                    />
-                    <div
-                      className="absolute inset-y-0 left-0 overflow-hidden"
-                      style={{ width: `${sliderPos}%` }}
-                    >
-                      <img
-                        src={originalUrl}
-                        alt="Original"
-                        className="absolute inset-0 h-full w-auto max-w-none object-contain"
-                        style={{ width: `${(100 / sliderPos) * 100}%` }}
-                        draggable={false}
-                      />
-                    </div>
-                    <div
-                      className="absolute inset-y-0 w-0.5 bg-primary pointer-events-none"
-                      style={{ left: `${sliderPos}%` }}
-                    >
-                      <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-primary text-primary-foreground grid place-items-center shadow-lg">
-                        <SplitSquareHorizontal className="w-4 h-4" />
-                      </div>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={sliderPos}
-                      onChange={(e) => setSliderPos(Number(e.target.value))}
-                      className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
-                      aria-label="Compare slider"
-                    />
-                    <span className="absolute top-2 left-2 text-[10px] uppercase tracking-wider bg-background/80 px-2 py-1 rounded-full">
-                      Original
-                    </span>
-                    <span className="absolute top-2 right-2 text-[10px] uppercase tracking-wider bg-primary text-primary-foreground px-2 py-1 rounded-full">
-                      Upscaled {scale}×
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground px-2">
+                    <span className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-success" />
+                      Done in {elapsed}s — drag the slider to compare
                     </span>
                   </div>
+                  <BeforeAfterSlider
+                    beforeUrl={originalUrl}
+                    afterUrl={resultUrl}
+                    beforeLabel="Original"
+                    afterLabel={`Upscaled ${scale}×`}
+                    aspectRatio={
+                      resultSize ? resultSize.w / resultSize.h : 16 / 10
+                    }
+                  />
                 </div>
               )}
 
@@ -471,5 +464,59 @@ const Stat = ({ label, value, mono }: { label: string; value: string; mono?: boo
     </dd>
   </div>
 );
+
+const ProcessingStatus = ({
+  phase,
+  elapsed,
+  scale,
+}: {
+  phase: Phase;
+  elapsed: number;
+  scale: number;
+}) => {
+  const activeIdx = PHASES.findIndex((p) => p.key === phase);
+  const current = PHASES[Math.max(0, activeIdx)] ?? PHASES[0];
+  const pct = phase === "error" ? 100 : current.pct;
+
+  return (
+    <div className="w-full max-w-sm rounded-2xl border bg-card/95 backdrop-blur p-5 space-y-4 shadow-lg">
+      <div className="flex items-center gap-3">
+        <Loader2 className="w-5 h-5 animate-spin text-primary" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium truncate">Upscaling {scale}×</p>
+          <p className="text-xs text-muted-foreground">{current.label}…</p>
+        </div>
+        <span className="text-xs font-mono text-muted-foreground tabular-nums">{elapsed}s</span>
+      </div>
+      <Progress value={pct} className="h-1.5" />
+      <ol className="space-y-1.5">
+        {PHASES.filter((p) => p.key !== "done").map((p, i) => {
+          const done = i < activeIdx;
+          const active = i === activeIdx;
+          return (
+            <li
+              key={p.key}
+              className={cn(
+                "flex items-center gap-2 text-xs",
+                done && "text-foreground",
+                active && "text-foreground font-medium",
+                !done && !active && "text-muted-foreground/60",
+              )}
+            >
+              {done ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+              ) : active ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" />
+              ) : (
+                <span className="w-3.5 h-3.5 rounded-full border border-current shrink-0" />
+              )}
+              {p.label}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+};
 
 export default ImageUpscaler;
