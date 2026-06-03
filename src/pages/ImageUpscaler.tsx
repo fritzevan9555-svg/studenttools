@@ -465,4 +465,58 @@ const Stat = ({ label, value, mono }: { label: string; value: string; mono?: boo
   </div>
 );
 
+const ProcessingStatus = ({
+  phase,
+  elapsed,
+  scale,
+}: {
+  phase: Phase;
+  elapsed: number;
+  scale: number;
+}) => {
+  const activeIdx = PHASES.findIndex((p) => p.key === phase);
+  const current = PHASES[Math.max(0, activeIdx)] ?? PHASES[0];
+  const pct = phase === "error" ? 100 : current.pct;
+
+  return (
+    <div className="w-full max-w-sm rounded-2xl border bg-card/95 backdrop-blur p-5 space-y-4 shadow-lg">
+      <div className="flex items-center gap-3">
+        <Loader2 className="w-5 h-5 animate-spin text-primary" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium truncate">Upscaling {scale}×</p>
+          <p className="text-xs text-muted-foreground">{current.label}…</p>
+        </div>
+        <span className="text-xs font-mono text-muted-foreground tabular-nums">{elapsed}s</span>
+      </div>
+      <Progress value={pct} className="h-1.5" />
+      <ol className="space-y-1.5">
+        {PHASES.filter((p) => p.key !== "done").map((p, i) => {
+          const done = i < activeIdx;
+          const active = i === activeIdx;
+          return (
+            <li
+              key={p.key}
+              className={cn(
+                "flex items-center gap-2 text-xs",
+                done && "text-foreground",
+                active && "text-foreground font-medium",
+                !done && !active && "text-muted-foreground/60",
+              )}
+            >
+              {done ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
+              ) : active ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" />
+              ) : (
+                <span className="w-3.5 h-3.5 rounded-full border border-current shrink-0" />
+              )}
+              {p.label}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+};
+
 export default ImageUpscaler;
