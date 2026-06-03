@@ -74,10 +74,20 @@ const ImageUpscaler = () => {
   const [scale, setScale] = useState<Scale>(2);
   const [enhancement, setEnhancement] = useState<Enhancement>("default");
   const [running, setRunning] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [sliderPos, setSliderPos] = useState(50);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Live elapsed-time ticker while a job is running
+  useEffect(() => {
+    if (!running) return;
+    const start = Date.now();
+    setElapsed(0);
+    const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 250);
+    return () => window.clearInterval(id);
+  }, [running]);
 
   useEffect(() => {
     document.title = "AI Image Upscaler — sharpen and enlarge with AI";
