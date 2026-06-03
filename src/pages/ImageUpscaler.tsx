@@ -9,7 +9,7 @@ import {
   Loader2,
   X,
   AlertCircle,
-  SplitSquareHorizontal,
+  CheckCircle2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,9 +19,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Progress } from "@/components/ui/progress";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { BeforeAfterSlider } from "@/components/BeforeAfterSlider";
+
+type Phase = "idle" | "reading" | "uploading" | "enhancing" | "finalizing" | "done" | "error";
+
+const PHASES: { key: Exclude<Phase, "idle" | "error">; label: string; pct: number }[] = [
+  { key: "reading", label: "Reading file", pct: 10 },
+  { key: "uploading", label: "Sending to AI", pct: 30 },
+  { key: "enhancing", label: "Enhancing image", pct: 75 },
+  { key: "finalizing", label: "Finalizing", pct: 95 },
+  { key: "done", label: "Complete", pct: 100 },
+];
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
