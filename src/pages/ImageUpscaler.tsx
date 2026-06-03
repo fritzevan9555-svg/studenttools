@@ -145,13 +145,14 @@ const ImageUpscaler = () => {
     setResultUrl(null);
     setResultSize(null);
     setError(null);
-    setSliderPos(50);
+    setPhase("idle");
   };
 
   const upscale = async () => {
     if (!file || !originalUrl || running) return;
     setRunning(true);
     setError(null);
+    setPhase("reading");
     setResultUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
@@ -160,9 +161,15 @@ const ImageUpscaler = () => {
 
     try {
       const dataUrl = await fileToDataUrl(file);
-      const { data, error: fnErr } = await supabase.functions.invoke("upscale-image", {
+      setPhase("uploading");
+      const invokePromise = supabase.functions.invoke("upscale-image", {
         body: { image: dataUrl, scale, enhancement },
       });
+      // Heuristic phase bump while waiting on the model
+      const enhanceTimer = window.setTimeout(() => setPhase("enhancing"), 1200);
+      const { data, error: fnErr } = await invokePromise;
+      window.clearTimeout(enhanceTimer);
+      setPhase("finalizing");
 
       if (fnErr) throw new Error(fnErr.message || "Upscale failed");
       const out = (data as { image?: string; error?: string })?.image;
@@ -177,10 +184,12 @@ const ImageUpscaler = () => {
       } catch {
         setResultSize(null);
       }
+      setPhase("done");
       toast({ title: "Upscaled", description: `Enhanced at ${scale}× successfully.` });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Failed";
       setError(msg);
+      setPhase("error");
       toast({ title: "Failed", description: msg, variant: "destructive" });
     } finally {
       setRunning(false);
