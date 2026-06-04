@@ -343,16 +343,34 @@ const ImageUpscaler = () => {
       }
 
       // 4) Run — use upscale() which is the supported public API in v1.
+      //    On Mac/Safari, WebGL can still die mid-run with a texture error.
+      //    Catch that, switch TF.js to CPU, and retry once.
       setStage("Enhancing image…");
-      const result = (await (upscaler as unknown as {
-        upscale: (img: HTMLImageElement, opts: unknown) => Promise<string>;
-      }).upscale(img, {
-        output: "base64",
-        progress: (rate: number) => {
-          if (cancelRef.current.aborted) return;
-          setProgress(Math.round(rate * 100));
-        },
-      })) as string;
+      const runUpscale = () =>
+        (upscaler as unknown as {
+          upscale: (img: HTMLImageElement, opts: unknown) => Promise<string>;
+        }).upscale(img, {
+          output: "base64",
+          progress: (rate: number) => {
+            if (cancelRef.current.aborted) return;
+            setProgress(Math.round(rate * 100));
+          },
+        });
+
+      let result: string;
+      try {
+        result = await runUpscale();
+      } catch (innerErr) {
+        const innerMsg = innerErr instanceof Error ? innerErr.message : String(innerErr);
+        if (isTextureError(innerMsg) && tf.getBackend() === "webgl") {
+          setStage("GPU limit hit — retrying on CPU (slower)…");
+          setProgress(0);
+          try { await tf.setBackend("cpu"); await tf.ready(); } catch { /* noop */ }
+          result = await runUpscale();
+        } else {
+          throw innerErr;
+        }
+      }
 
       if (cancelRef.current.aborted) throw new Error("Cancelled");
 
