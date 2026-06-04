@@ -10,6 +10,8 @@ import {
   X,
   AlertCircle,
   CheckCircle2,
+  Info,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -85,8 +87,14 @@ const loadImage = (url: string) =>
     img.src = url;
   });
 
+// UpscalerJS allocates the full output texture PLUS per-patch padding,
+// so we need real headroom under the GPU's hard limit. 0.75 is conservative
+// enough to leave room for those intermediate buffers.
+const TEXTURE_SAFETY = 0.75;
+const PATCH_SIZE = 64;
+
 // Detect WebGL max texture size so we can downscale oversized inputs
-// before they overflow the typed-array allocation ("Invalid array length").
+// before they overflow ("Requested texture size > WebGL maximum").
 const getMaxTextureSize = (): number => {
   try {
     const canvas = document.createElement("canvas");
@@ -98,6 +106,42 @@ const getMaxTextureSize = (): number => {
   } catch {
     return 4096;
   }
+};
+
+// Round DOWN to the nearest multiple of PATCH_SIZE so UpscalerJS tiling
+// never overshoots a fractional patch at the edge.
+const snapDown = (v: number) => Math.max(PATCH_SIZE, Math.floor(v / PATCH_SIZE) * PATCH_SIZE);
+
+interface ResizePlan {
+  willResize: boolean;
+  inputW: number;
+  inputH: number;
+  outputW: number;
+  outputH: number;
+}
+
+const planResize = (
+  origW: number,
+  origH: number,
+  scale: number,
+  maxTexture: number,
+): ResizePlan => {
+  const cap = maxTexture * TEXTURE_SAFETY;
+  const outW = origW * scale;
+  const outH = origH * scale;
+  if (outW <= cap && outH <= cap) {
+    return { willResize: false, inputW: origW, inputH: origH, outputW: outW, outputH: outH };
+  }
+  const factor = Math.min(cap / outW, cap / outH);
+  const targetW = snapDown(origW * factor);
+  const targetH = snapDown(origH * factor);
+  return {
+    willResize: true,
+    inputW: targetW,
+    inputH: targetH,
+    outputW: targetW * scale,
+    outputH: targetH * scale,
+  };
 };
 
 const resizeImage = (img: HTMLImageElement, w: number, h: number) =>
@@ -115,6 +159,16 @@ const resizeImage = (img: HTMLImageElement, w: number, h: number) =>
     out.src = canvas.toDataURL("image/png");
   });
 
+const isTextureError = (msg: string) => {
+  const s = msg.toLowerCase();
+  return (
+    s.includes("texture size") ||
+    s.includes("webgl maximum") ||
+    s.includes("invalid array length") ||
+    s.includes("max_texture_size")
+  );
+};
+
 const ImageUpscaler = () => {
   const [file, setFile] = useState<File | null>(null);
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
@@ -128,11 +182,36 @@ const ImageUpscaler = () => {
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [maxTexture, setMaxTexture] = useState(4096);
   const inputRef = useRef<HTMLInputElement>(null);
   const upscalerRef = useRef<{ dispose?: () => Promise<void> } | null>(null);
   const cancelRef = useRef<{ aborted: boolean }>({ aborted: false });
 
+  // Cache the GPU's max texture size once.
+  useEffect(() => { setMaxTexture(getMaxTextureSize()); }, []);
+
   const selectedModel = useMemo(() => MODELS.find((m) => m.id === modelId)!, [modelId]);
+
+  // Largest scale that fits without any source downscale.
+  const maxNativeScale = useMemo(() => {
+    if (!originalSize) return Infinity;
+    const longest = Math.max(originalSize.w, originalSize.h);
+    return Math.max(1, Math.floor((maxTexture * TEXTURE_SAFETY) / longest));
+  }, [originalSize, maxTexture]);
+
+  // Resize plan for the *currently selected* model + image.
+  const resizePlan = useMemo(() => {
+    if (!originalSize) return null;
+    return planResize(originalSize.w, originalSize.h, selectedModel.scale, maxTexture);
+  }, [originalSize, selectedModel.scale, maxTexture]);
+
+  // Fallback scale suggestion when an attempt blows the texture limit.
+  const suggestedFallback = useMemo(() => {
+    if (!originalSize) return null;
+    const fits = MODELS.filter((m) => m.scale <= maxNativeScale && m.group === "Upscaling");
+    if (!fits.length) return null;
+    return fits.reduce((a, b) => (b.scale > a.scale ? b : a));
+  }, [originalSize, maxNativeScale]);
 
   // SEO
   useEffect(() => {
@@ -237,20 +316,14 @@ const ImageUpscaler = () => {
       } as never);
       upscalerRef.current = upscaler as never;
 
-      // 3) Decode image and guard against WebGL texture-size limits.
-      // "Invalid array length" is thrown when output_w * output_h * 4 overflows
-      // a typed-array. WebGL also caps single textures (commonly 4096–16384).
+      // 3) Decode image and apply the resize plan computed from the GPU
+      //    max texture size — keeps the output safely under the hard limit.
       setStage("Preparing image…");
       let img = await loadImage(originalUrl);
-      const MAX_OUTPUT = getMaxTextureSize() * 0.9; // safety margin
-      const outW = img.naturalWidth * selectedModel.scale;
-      const outH = img.naturalHeight * selectedModel.scale;
-      if (outW > MAX_OUTPUT || outH > MAX_OUTPUT) {
-        const factor = Math.min(MAX_OUTPUT / outW, MAX_OUTPUT / outH);
-        const targetW = Math.max(1, Math.floor(img.naturalWidth * factor));
-        const targetH = Math.max(1, Math.floor(img.naturalHeight * factor));
-        setStage(`Image too big for ${selectedModel.scale}× — resizing source to ${targetW}×${targetH}…`);
-        img = await resizeImage(img, targetW, targetH);
+      const plan = planResize(img.naturalWidth, img.naturalHeight, selectedModel.scale, maxTexture);
+      if (plan.willResize) {
+        setStage(`Resizing source to ${plan.inputW}×${plan.inputH} to fit your GPU…`);
+        img = await resizeImage(img, plan.inputW, plan.inputH);
       }
 
       // 4) Run — use upscale() which is the supported public API in v1.
@@ -384,12 +457,20 @@ const ImageUpscaler = () => {
                     {groups.map(([group, models]) => (
                       <SelectGroup key={group}>
                         <SelectLabel>{group}</SelectLabel>
-                        {models.map((m) => (
-                          <SelectItem key={m.id} value={m.id}>
-                            <span className="font-medium">{m.label}</span>
-                            <span className="text-muted-foreground"> · {m.size} · {m.description}</span>
-                          </SelectItem>
-                        ))}
+                        {models.map((m) => {
+                          const tooBig = m.scale > maxNativeScale;
+                          return (
+                            <SelectItem key={m.id} value={m.id}>
+                              <span className="font-medium">{m.label}</span>
+                              <span className="text-muted-foreground"> · {m.size} · {m.description}</span>
+                              {tooBig && (
+                                <span className="ml-1 text-[10px] uppercase tracking-wide text-amber-500">
+                                  · needs source downscale
+                                </span>
+                              )}
+                            </SelectItem>
+                          );
+                        })}
                       </SelectGroup>
                     ))}
                   </SelectContent>
@@ -421,7 +502,58 @@ const ImageUpscaler = () => {
               )}
             </div>
 
-            {error && (
+            {/* Pre-flight: tell the user when we'll have to shrink the source. */}
+            {!running && !error && resizePlan?.willResize && (
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 flex items-start gap-3 text-sm">
+                <Info className="w-4 h-4 mt-0.5 text-amber-500 shrink-0" />
+                <div className="space-y-1">
+                  <p className="font-medium">
+                    Source will be resized to {resizePlan.inputW}×{resizePlan.inputH} before {selectedModel.scale}× upscaling
+                  </p>
+                  <p className="text-muted-foreground">
+                    Your GPU caps single textures at {maxTexture}px. A raw {selectedModel.scale}× of this image
+                    ({originalSize?.w}×{originalSize?.h}) would request{" "}
+                    {(originalSize?.w ?? 0) * selectedModel.scale}×{(originalSize?.h ?? 0) * selectedModel.scale}.
+                    Final output: ~{resizePlan.outputW}×{resizePlan.outputH}.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {error && (isTextureError(error) ? (
+              <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-5 space-y-3">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 mt-0.5 text-destructive shrink-0" />
+                  <div className="space-y-1">
+                    <p className="font-medium text-destructive">
+                      Output too large for your GPU
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Your browser/GPU caps single textures at <strong>{maxTexture}×{maxTexture}px</strong>.
+                      A {selectedModel.scale}× of this image would have needed{" "}
+                      {(originalSize?.w ?? 0) * selectedModel.scale}×{(originalSize?.h ?? 0) * selectedModel.scale}px.
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Largest scale that fits this image natively: <strong>{maxNativeScale}×</strong>.
+                    </p>
+                  </div>
+                </div>
+                {suggestedFallback && suggestedFallback.id !== selectedModel.id && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-xl"
+                    onClick={() => {
+                      setError(null);
+                      setModelId(suggestedFallback.id);
+                    }}
+                  >
+                    <Zap className="w-3.5 h-3.5 mr-1.5" />
+                    Switch to {suggestedFallback.label}
+                  </Button>
+                )}
+              </div>
+            ) : (
               <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 flex items-start gap-3 text-sm">
                 <AlertCircle className="w-4 h-4 mt-0.5 text-destructive shrink-0" />
                 <div>
@@ -429,7 +561,7 @@ const ImageUpscaler = () => {
                   <p className="text-muted-foreground">{error}</p>
                 </div>
               </div>
-            )}
+            ))}
 
             {/* Preview / comparison */}
             <div className="rounded-3xl border bg-card overflow-hidden" style={{ boxShadow: "var(--shadow-card)" }}>
