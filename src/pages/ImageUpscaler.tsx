@@ -457,12 +457,20 @@ const ImageUpscaler = () => {
                     {groups.map(([group, models]) => (
                       <SelectGroup key={group}>
                         <SelectLabel>{group}</SelectLabel>
-                        {models.map((m) => (
-                          <SelectItem key={m.id} value={m.id}>
-                            <span className="font-medium">{m.label}</span>
-                            <span className="text-muted-foreground"> · {m.size} · {m.description}</span>
-                          </SelectItem>
-                        ))}
+                        {models.map((m) => {
+                          const tooBig = m.scale > maxNativeScale;
+                          return (
+                            <SelectItem key={m.id} value={m.id}>
+                              <span className="font-medium">{m.label}</span>
+                              <span className="text-muted-foreground"> · {m.size} · {m.description}</span>
+                              {tooBig && (
+                                <span className="ml-1 text-[10px] uppercase tracking-wide text-amber-500">
+                                  · needs source downscale
+                                </span>
+                              )}
+                            </SelectItem>
+                          );
+                        })}
                       </SelectGroup>
                     ))}
                   </SelectContent>
