@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -10,59 +10,77 @@ import {
   X,
   AlertCircle,
   CheckCircle2,
-  KeyRound,
-  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { supabase } from "@/integrations/supabase/client";
 import { BeforeAfterSlider } from "@/components/BeforeAfterSlider";
 
-type Phase = "idle" | "reading" | "uploading" | "enhancing" | "finalizing" | "done" | "error";
+/**
+ * Image Upscaler — fully in-browser, powered by UpscalerJS + TensorFlow.js
+ * Inspired by addyosmani/enhance. No server, no API keys.
+ */
 
-const PHASES: { key: Exclude<Phase, "idle" | "error">; label: string; pct: number }[] = [
-  { key: "reading", label: "Reading file", pct: 10 },
-  { key: "uploading", label: "Sending to AI", pct: 30 },
-  { key: "enhancing", label: "Enhancing image", pct: 75 },
-  { key: "finalizing", label: "Finalizing", pct: 95 },
-  { key: "done", label: "Complete", pct: 100 },
+// ---- Model registry ---------------------------------------------------------
+// Dynamic imports keep each model in its own chunk so they only download when picked.
+type Loader = () => Promise<{ default: unknown }>;
+interface ModelOption {
+  id: string;
+  group: "Upscaling" | "Enhancement";
+  label: string;
+  description: string;
+  size: string;
+  scale: number;
+  load: Loader;
+}
+
+const MODELS: ModelOption[] = [
+  // ESRGAN Slim — fast, lightweight
+  { id: "esrgan-slim-2x", group: "Upscaling", label: "ESRGAN Slim · 2×", description: "Fast, lightweight", size: "2.5 MB", scale: 2, load: () => import("@upscalerjs/esrgan-slim/2x") },
+  { id: "esrgan-slim-3x", group: "Upscaling", label: "ESRGAN Slim · 3×", description: "Fast, lightweight", size: "2.5 MB", scale: 3, load: () => import("@upscalerjs/esrgan-slim/3x") },
+  { id: "esrgan-slim-4x", group: "Upscaling", label: "ESRGAN Slim · 4×", description: "Fast, lightweight", size: "2.5 MB", scale: 4, load: () => import("@upscalerjs/esrgan-slim/4x") },
+
+  // ESRGAN Medium — balanced
+  { id: "esrgan-medium-2x", group: "Upscaling", label: "ESRGAN Medium · 2×", description: "Balanced quality", size: "5 MB", scale: 2, load: () => import("@upscalerjs/esrgan-medium/2x") },
+  { id: "esrgan-medium-3x", group: "Upscaling", label: "ESRGAN Medium · 3×", description: "Balanced quality", size: "5 MB", scale: 3, load: () => import("@upscalerjs/esrgan-medium/3x") },
+  { id: "esrgan-medium-4x", group: "Upscaling", label: "ESRGAN Medium · 4×", description: "Balanced quality", size: "5 MB", scale: 4, load: () => import("@upscalerjs/esrgan-medium/4x") },
+
+  // ESRGAN Thick — best quality
+  { id: "esrgan-thick-2x", group: "Upscaling", label: "ESRGAN Thick · 2×", description: "Best detail", size: "12 MB", scale: 2, load: () => import("@upscalerjs/esrgan-thick/2x") },
+  { id: "esrgan-thick-3x", group: "Upscaling", label: "ESRGAN Thick · 3×", description: "Best detail", size: "12 MB", scale: 3, load: () => import("@upscalerjs/esrgan-thick/3x") },
+  { id: "esrgan-thick-4x", group: "Upscaling", label: "ESRGAN Thick · 4×", description: "Best detail", size: "12 MB", scale: 4, load: () => import("@upscalerjs/esrgan-thick/4x") },
+  { id: "esrgan-thick-8x", group: "Upscaling", label: "ESRGAN Thick · 8×", description: "Extreme upscale", size: "12 MB", scale: 8, load: () => import("@upscalerjs/esrgan-thick/8x") },
+
+  // Default
+  { id: "default", group: "Upscaling", label: "Default · 2×", description: "Standard upscaler", size: "2 MB", scale: 2, load: () => import("@upscalerjs/default-model") },
+
+  // MAXIM — enhancement only (scale 1)
+  { id: "maxim-denoising", group: "Enhancement", label: "MAXIM Denoising", description: "Remove noise / grain", size: "8 MB", scale: 1, load: () => import("@upscalerjs/maxim-denoising") },
+  { id: "maxim-enhancement", group: "Enhancement", label: "MAXIM Low-Light", description: "Brighten dark photos", size: "8 MB", scale: 1, load: () => import("@upscalerjs/maxim-enhancement") },
+  { id: "maxim-retouching", group: "Enhancement", label: "MAXIM Retouching", description: "Automatic photo retouch", size: "8 MB", scale: 1, load: () => import("@upscalerjs/maxim-retouching") },
+  { id: "maxim-deblurring", group: "Enhancement", label: "MAXIM Deblurring", description: "Reduce blur", size: "8 MB", scale: 1, load: () => import("@upscalerjs/maxim-deblurring") },
 ];
 
-const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_BYTES = 25 * 1024 * 1024;
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
-type Scale = 2 | 4;
-type Enhancement = "default" | "photo" | "art" | "anime" | "text";
+const fileToObjectUrl = (file: File) => URL.createObjectURL(file);
 
-const ENHANCEMENT_OPTIONS: { value: Enhancement; label: string }[] = [
-  { value: "default", label: "General" },
-  { value: "photo", label: "Photograph (face enhance)" },
-  { value: "art", label: "Artwork / Painting" },
-  { value: "anime", label: "Anime / Illustration" },
-  { value: "text", label: "Text / Documents" },
-];
-
-const fileToDataUrl = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result as string);
-    r.onerror = () => reject(new Error("Could not read file"));
-    r.readAsDataURL(file);
-  });
-
-const imageSize = (url: string) =>
-  new Promise<{ w: number; h: number }>((resolve, reject) => {
+const loadImage = (url: string) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
     img.onerror = () => reject(new Error("Could not decode image"));
     img.src = url;
   });
@@ -73,36 +91,42 @@ const ImageUpscaler = () => {
   const [originalSize, setOriginalSize] = useState<{ w: number; h: number } | null>(null);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [resultSize, setResultSize] = useState<{ w: number; h: number } | null>(null);
-  const [scale, setScale] = useState<Scale>(2);
-  const [enhancement, setEnhancement] = useState<Enhancement>("default");
+  const [modelId, setModelId] = useState<string>("esrgan-slim-2x");
   const [running, setRunning] = useState(false);
-  const [phase, setPhase] = useState<Phase>("idle");
+  const [progress, setProgress] = useState(0);
+  const [stage, setStage] = useState<string>("");
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const upscalerRef = useRef<{ dispose?: () => Promise<void> } | null>(null);
+  const cancelRef = useRef<{ aborted: boolean }>({ aborted: false });
 
-  // Live elapsed-time ticker while a job is running
+  const selectedModel = useMemo(() => MODELS.find((m) => m.id === modelId)!, [modelId]);
+
+  // SEO
+  useEffect(() => {
+    document.title = "AI Image Upscaler — ESRGAN in your browser";
+    const meta =
+      document.querySelector('meta[name="description"]') ||
+      document.head.appendChild(Object.assign(document.createElement("meta"), { name: "description" }));
+    meta.setAttribute(
+      "content",
+      "Upscale and enhance images with ESRGAN and MAXIM models. Runs entirely in your browser — no upload, no server, no API keys.",
+    );
+  }, []);
+
+  // Elapsed timer
   useEffect(() => {
     if (!running) return;
-    const start = Date.now();
+    const t0 = Date.now();
     setElapsed(0);
-    const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 250);
+    const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - t0) / 1000)), 250);
     return () => window.clearInterval(id);
   }, [running]);
 
-  useEffect(() => {
-    document.title = "AI Image Upscaler — sharpen and enlarge with AI";
-    const meta =
-      document.querySelector('meta[name="description"]') ||
-      document.head.appendChild(
-        Object.assign(document.createElement("meta"), { name: "description" }),
-      );
-    meta.setAttribute(
-      "content",
-      "Upscale and enhance any image 2x or 4x with AI. Recovers detail, sharpens edges, and removes compression artifacts.",
-    );
-  }, []);
+  // Clean up tfjs upscaler on unmount
+  useEffect(() => () => { upscalerRef.current?.dispose?.(); }, []);
 
   const acceptFile = useCallback(async (f: File) => {
     if (!ACCEPTED.includes(f.type.toLowerCase())) {
@@ -110,89 +134,108 @@ const ImageUpscaler = () => {
       return;
     }
     if (f.size > MAX_BYTES) {
-      toast({ title: "Too large", description: "Max 8 MB.", variant: "destructive" });
+      toast({ title: "Too large", description: "Max 25 MB.", variant: "destructive" });
       return;
     }
-    const url = URL.createObjectURL(f);
+    const url = fileToObjectUrl(f);
     setFile(f);
-    setOriginalUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return url;
-    });
-    setResultUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
+    setOriginalUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return url; });
+    setResultUrl((prev) => { if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev); return null; });
     setResultSize(null);
     setError(null);
     try {
-      const dim = await imageSize(url);
-      setOriginalSize(dim);
+      const img = await loadImage(url);
+      setOriginalSize({ w: img.naturalWidth, h: img.naturalHeight });
     } catch {
       setOriginalSize(null);
     }
   }, []);
 
   const onFiles = (files: FileList | File[] | null) => {
-    if (!files || !files.length) return;
+    if (!files || !("length" in files) || !files.length) return;
     acceptFile(files[0]);
   };
 
   const reset = () => {
     if (originalUrl) URL.revokeObjectURL(originalUrl);
-    if (resultUrl) URL.revokeObjectURL(resultUrl);
+    if (resultUrl?.startsWith("blob:")) URL.revokeObjectURL(resultUrl);
     setFile(null);
     setOriginalUrl(null);
     setOriginalSize(null);
     setResultUrl(null);
     setResultSize(null);
     setError(null);
-    setPhase("idle");
+    setProgress(0);
+    setStage("");
+  };
+
+  const cancel = () => {
+    cancelRef.current.aborted = true;
   };
 
   const upscale = async () => {
     if (!file || !originalUrl || running) return;
+    cancelRef.current = { aborted: false };
     setRunning(true);
     setError(null);
-    setPhase("reading");
-    setResultUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
+    setProgress(0);
+    setStage("Loading model…");
+    if (resultUrl?.startsWith("blob:")) URL.revokeObjectURL(resultUrl);
+    setResultUrl(null);
     setResultSize(null);
 
     try {
-      const dataUrl = await fileToDataUrl(file);
-      setPhase("uploading");
-      const invokePromise = supabase.functions.invoke("upscale-image", {
-        body: { image: dataUrl, scale, enhancement },
-      });
-      // Heuristic phase bump while waiting on the model
-      const enhanceTimer = window.setTimeout(() => setPhase("enhancing"), 1200);
-      const { data, error: fnErr } = await invokePromise;
-      window.clearTimeout(enhanceTimer);
-      setPhase("finalizing");
+      // 1) Load TF.js + the chosen model in parallel
+      const [{ default: Upscaler }, modelMod, tf] = await Promise.all([
+        import("upscaler"),
+        selectedModel.load(),
+        import("@tensorflow/tfjs"),
+      ]);
+      await tf.ready();
+      // Prefer WebGL when available, fall back to CPU
+      try { await tf.setBackend("webgl"); } catch { await tf.setBackend("cpu"); }
 
-      if (fnErr) throw new Error(fnErr.message || "Upscale failed");
-      const out = (data as { image?: string; error?: string })?.image;
-      const errMsg = (data as { error?: string })?.error;
-      if (errMsg) throw new Error(errMsg);
-      if (!out) throw new Error("No image returned");
+      if (cancelRef.current.aborted) throw new Error("Cancelled");
 
-      setResultUrl(out);
-      try {
-        const dim = await imageSize(out);
-        setResultSize(dim);
-      } catch {
-        setResultSize(null);
-      }
-      setPhase("done");
-      toast({ title: "Upscaled", description: `Enhanced at ${scale}× successfully.` });
+      // 2) Build upscaler with chosen model
+      // Dispose previous instance if any
+      await upscalerRef.current?.dispose?.();
+      const upscaler = new Upscaler({ model: modelMod.default as never });
+      upscalerRef.current = upscaler as never;
+
+      // 3) Decode image
+      setStage("Preparing image…");
+      const img = await loadImage(originalUrl);
+
+      // 4) Run with patch-based progress reporting
+      setStage("Enhancing image…");
+      const isMaxim = selectedModel.id.startsWith("maxim-");
+      const result = (await upscaler.execute(img, {
+        output: "base64",
+        patchSize: isMaxim ? 64 : 64,
+        padding: 2,
+        progress: (rate: number) => {
+          if (cancelRef.current.aborted) return;
+          setProgress(Math.round(rate * 100));
+        },
+      } as never)) as unknown as string;
+
+      if (cancelRef.current.aborted) throw new Error("Cancelled");
+
+      setStage("Finalizing…");
+      setProgress(100);
+      setResultUrl(result);
+      const dim = await loadImage(result);
+      setResultSize({ w: dim.naturalWidth, h: dim.naturalHeight });
+      setStage("Done");
+      toast({ title: "Upscaled", description: `Enhanced with ${selectedModel.label}.` });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Failed";
       setError(msg);
-      setPhase("error");
-      toast({ title: "Failed", description: msg, variant: "destructive" });
+      setStage("");
+      if (msg !== "Cancelled") {
+        toast({ title: "Failed", description: msg, variant: "destructive" });
+      }
     } finally {
       setRunning(false);
     }
@@ -203,20 +246,26 @@ const ImageUpscaler = () => {
     const a = document.createElement("a");
     a.href = resultUrl;
     const base = file.name.replace(/\.[^.]+$/, "");
-    a.download = `${base}-${scale}x.png`;
+    a.download = `${base}-${selectedModel.scale}x.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
   };
 
+  const groups = useMemo(() => {
+    const map = new Map<string, ModelOption[]>();
+    for (const m of MODELS) {
+      if (!map.has(m.group)) map.set(m.group, []);
+      map.get(m.group)!.push(m);
+    }
+    return Array.from(map.entries());
+  }, []);
+
   return (
     <div className="min-h-screen relative">
       <div
         className="pointer-events-none absolute inset-x-0 -top-40 h-[500px] opacity-60"
-        style={{
-          background:
-            "radial-gradient(ellipse at center, hsl(var(--primary) / 0.15), transparent 60%)",
-        }}
+        style={{ background: "radial-gradient(ellipse at center, hsl(var(--primary) / 0.15), transparent 60%)" }}
       />
 
       <header className="container max-w-5xl pt-6 sm:pt-8 pb-4 flex items-center justify-between gap-3">
@@ -234,34 +283,25 @@ const ImageUpscaler = () => {
       <main className="container max-w-5xl pb-24 relative">
         <section className="text-center space-y-3 pt-8 sm:pt-12 mb-10">
           <span className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-primary font-medium">
-            <Sparkles className="w-3 h-3" /> Powered by Real-ESRGAN
+            <Sparkles className="w-3 h-3" /> ESRGAN · MAXIM · 100% on-device
           </span>
           <h1 className="text-3xl sm:text-5xl font-medium tracking-tight">
-            Upscale & enhance images with AI
+            Upscale & enhance images in your browser
           </h1>
           <p className="text-muted-foreground max-w-xl mx-auto">
-            Recover detail, sharpen edges, remove compression artifacts. Up to 4× larger.
+            Powered by UpscalerJS + TensorFlow.js. Your image never leaves this device — no API keys, no uploads.
           </p>
         </section>
 
         {!file && (
           <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragOver(false);
-              onFiles(e.dataTransfer.files);
-            }}
+            onDrop={(e) => { e.preventDefault(); setDragOver(false); onFiles(e.dataTransfer.files); }}
             onClick={() => inputRef.current?.click()}
             className={cn(
               "rounded-3xl border-2 border-dashed p-12 sm:p-20 text-center cursor-pointer transition-all bg-card/50",
-              dragOver
-                ? "border-primary bg-primary/5"
-                : "border-border hover:border-primary/50 hover:bg-card",
+              dragOver ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-card",
             )}
           >
             <div
@@ -271,18 +311,13 @@ const ImageUpscaler = () => {
               <Upload className="w-8 h-8" />
             </div>
             <p className="text-lg font-medium">Drop an image, or click to browse</p>
-            <p className="text-sm text-muted-foreground mt-1">
-              JPEG, PNG, WebP · up to 8 MB
-            </p>
+            <p className="text-sm text-muted-foreground mt-1">JPEG, PNG, WebP · up to 25 MB</p>
             <input
               ref={inputRef}
               type="file"
               accept={ACCEPTED.join(",")}
               className="hidden"
-              onChange={(e) => {
-                onFiles(e.target.files);
-                e.target.value = "";
-              }}
+              onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }}
             />
           </div>
         )}
@@ -291,108 +326,89 @@ const ImageUpscaler = () => {
           <div className="space-y-6">
             {/* Controls */}
             <div
-              className="rounded-2xl border bg-card/70 backdrop-blur p-5 grid sm:grid-cols-3 gap-4 items-end"
+              className="rounded-2xl border bg-card/70 backdrop-blur p-5 grid sm:grid-cols-[1fr_auto_auto] gap-4 items-end"
               style={{ boxShadow: "var(--shadow-card)" }}
             >
-              <div className="space-y-2">
-                <label className="text-xs uppercase tracking-wide text-muted-foreground">
-                  Scale
-                </label>
-                <Select
-                  value={String(scale)}
-                  onValueChange={(v) => setScale(Number(v) as Scale)}
-                  disabled={running}
-                >
+              <div className="space-y-2 min-w-0">
+                <label className="text-xs uppercase tracking-wide text-muted-foreground">Model</label>
+                <Select value={modelId} onValueChange={setModelId} disabled={running}>
                   <SelectTrigger className="rounded-xl">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="2">2× (recommended)</SelectItem>
-                    <SelectItem value="4">4× (max detail)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-xs uppercase tracking-wide text-muted-foreground">
-                  Optimize for
-                </label>
-                <Select
-                  value={enhancement}
-                  onValueChange={(v) => setEnhancement(v as Enhancement)}
-                  disabled={running}
-                >
-                  <SelectTrigger className="rounded-xl">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ENHANCEMENT_OPTIONS.map((o) => (
-                      <SelectItem key={o.value} value={o.value}>
-                        {o.label}
-                      </SelectItem>
+                  <SelectContent className="max-h-80">
+                    {groups.map(([group, models]) => (
+                      <SelectGroup key={group}>
+                        <SelectLabel>{group}</SelectLabel>
+                        {models.map((m) => (
+                          <SelectItem key={m.id} value={m.id}>
+                            <span className="font-medium">{m.label}</span>
+                            <span className="text-muted-foreground"> · {m.size} · {m.description}</span>
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
 
-              <div className="flex gap-2">
-                <Button
-                  size="lg"
-                  className="flex-1 rounded-xl text-primary-foreground border-0"
-                  style={{ background: "var(--gradient-primary)" }}
-                  disabled={running}
-                  onClick={upscale}
-                >
-                  {running ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Upscaling…
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-4 h-4 mr-2" /> Upscale {scale}×
-                    </>
-                  )}
+              <Button
+                size="lg"
+                className="rounded-xl text-primary-foreground border-0"
+                style={{ background: "var(--gradient-primary)" }}
+                disabled={running}
+                onClick={upscale}
+              >
+                {running ? (
+                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Processing…</>
+                ) : (
+                  <><Sparkles className="w-4 h-4 mr-2" /> Enhance</>
+                )}
+              </Button>
+
+              {running ? (
+                <Button variant="outline" size="lg" className="rounded-xl" onClick={cancel} aria-label="Cancel">
+                  Cancel
                 </Button>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  className="rounded-xl"
-                  onClick={reset}
-                  disabled={running}
-                  aria-label="Remove"
-                >
+              ) : (
+                <Button variant="outline" size="lg" className="rounded-xl" onClick={reset} aria-label="Remove">
                   <X className="w-4 h-4" />
                 </Button>
-              </div>
+              )}
             </div>
 
-            {error && (isAuthError(error) ? (
-              <ReplicateAuthErrorPanel message={error} />
-            ) : (
+            {error && (
               <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 flex items-start gap-3 text-sm">
                 <AlertCircle className="w-4 h-4 mt-0.5 text-destructive shrink-0" />
                 <div>
-                  <p className="font-medium text-destructive">Upscale failed</p>
+                  <p className="font-medium text-destructive">Enhancement failed</p>
                   <p className="text-muted-foreground">{error}</p>
                 </div>
               </div>
-            ))}
+            )}
 
             {/* Preview / comparison */}
-            <div
-              className="rounded-3xl border bg-card overflow-hidden"
-              style={{ boxShadow: "var(--shadow-card)" }}
-            >
+            <div className="rounded-3xl border bg-card overflow-hidden" style={{ boxShadow: "var(--shadow-card)" }}>
               {!resultUrl ? (
                 <div className="relative bg-muted/40">
-                  <img
-                    src={originalUrl}
-                    alt="Original"
-                    className="w-full max-h-[560px] object-contain"
-                  />
+                  <img src={originalUrl} alt="Original" className="w-full max-h-[560px] object-contain" />
                   {running && (
                     <div className="absolute inset-0 bg-background/70 backdrop-blur-sm flex items-center justify-center p-6">
-                      <ProcessingStatus phase={phase} elapsed={elapsed} scale={scale} />
+                      <div className="w-full max-w-sm rounded-2xl border bg-card/95 backdrop-blur p-5 space-y-4 shadow-lg">
+                        <div className="flex items-center gap-3">
+                          <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{selectedModel.label}</p>
+                            <p className="text-xs text-muted-foreground">{stage}</p>
+                          </div>
+                          <span className="text-xs tabular-nums text-muted-foreground">{elapsed}s</span>
+                        </div>
+                        <Progress value={progress} />
+                        <p className="text-[11px] text-muted-foreground text-center">
+                          {progress > 0
+                            ? `${progress}% — patches processed`
+                            : "Model & WebGL warming up — first run can take a few seconds."}
+                        </p>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -408,25 +424,17 @@ const ImageUpscaler = () => {
                     beforeUrl={originalUrl}
                     afterUrl={resultUrl}
                     beforeLabel="Original"
-                    afterLabel={`Upscaled ${scale}×`}
-                    aspectRatio={
-                      resultSize ? resultSize.w / resultSize.h : 16 / 10
-                    }
+                    afterLabel={selectedModel.label}
+                    aspectRatio={resultSize ? resultSize.w / resultSize.h : 16 / 10}
                   />
                 </div>
               )}
 
               <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 border-t text-sm">
                 <Stat label="File" value={file.name} mono />
-                <Stat
-                  label="Original"
-                  value={originalSize ? `${originalSize.w}×${originalSize.h}` : "—"}
-                />
-                <Stat
-                  label="Upscaled"
-                  value={resultSize ? `${resultSize.w}×${resultSize.h}` : "—"}
-                />
-                <Stat label="Scale" value={`${scale}×`} />
+                <Stat label="Original" value={originalSize ? `${originalSize.w}×${originalSize.h}` : "—"} />
+                <Stat label="Enhanced" value={resultSize ? `${resultSize.w}×${resultSize.h}` : "—"} />
+                <Stat label="Scale" value={`${selectedModel.scale}×`} />
               </dl>
             </div>
 
@@ -438,15 +446,10 @@ const ImageUpscaler = () => {
                   style={{ background: "var(--gradient-primary)" }}
                   onClick={download}
                 >
-                  <Download className="w-4 h-4 mr-2" /> Download upscaled image
+                  <Download className="w-4 h-4 mr-2" /> Download
                 </Button>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  className="rounded-xl"
-                  onClick={reset}
-                >
-                  <RotateCcw className="w-4 h-4 mr-2" /> Upscale another
+                <Button variant="outline" size="lg" className="rounded-xl" onClick={reset}>
+                  <RotateCcw className="w-4 h-4 mr-2" /> Enhance another
                 </Button>
               </div>
             )}
@@ -457,133 +460,13 @@ const ImageUpscaler = () => {
   );
 };
 
-const isAuthError = (msg: string) => {
-  const s = msg.toLowerCase();
-  return (
-    s.includes("unauthenticated") ||
-    s.includes("unauthorized") ||
-    s.includes("401") ||
-    s.includes("invalid authentication") ||
-    s.includes("replicate_api_token")
-  );
-};
-
-const ReplicateAuthErrorPanel = ({ message }: { message: string }) => (
-  <div className="rounded-2xl border border-destructive/40 bg-destructive/5 p-5 space-y-4">
-    <div className="flex items-start gap-3">
-      <div className="w-9 h-9 rounded-xl bg-destructive/10 text-destructive grid place-items-center shrink-0">
-        <KeyRound className="w-4 h-4" />
-      </div>
-      <div className="space-y-1">
-        <p className="font-medium text-destructive">Replicate authentication failed</p>
-        <p className="text-sm text-muted-foreground">
-          The upscaler couldn't sign in to Replicate. This usually means the{" "}
-          <code className="font-mono text-xs px-1 py-0.5 rounded bg-muted">REPLICATE_API_TOKEN</code>{" "}
-          stored in your project is missing, expired, or invalid.
-        </p>
-      </div>
-    </div>
-
-    <div className="rounded-xl border bg-background/60 p-4 text-sm">
-      <p className="font-medium mb-2">How to fix it</p>
-      <ol className="list-decimal pl-5 space-y-1.5 text-muted-foreground">
-        <li>
-          Open{" "}
-          <a
-            href="https://replicate.com/account/api-tokens"
-            target="_blank"
-            rel="noreferrer"
-            className="text-primary underline-offset-2 hover:underline inline-flex items-center gap-1"
-          >
-            Replicate → API tokens <ExternalLink className="w-3 h-3" />
-          </a>{" "}
-          and copy a token (starts with <code className="font-mono text-xs">r8_</code>).
-        </li>
-        <li>Make sure your Replicate account has billing enabled — Real-ESRGAN runs on a paid GPU.</li>
-        <li>
-          Paste the token into the project secret{" "}
-          <code className="font-mono text-xs px-1 py-0.5 rounded bg-muted">REPLICATE_API_TOKEN</code>{" "}
-          (Backend → Secrets), then retry.
-        </li>
-      </ol>
-    </div>
-
-    <details className="text-xs text-muted-foreground">
-      <summary className="cursor-pointer select-none hover:text-foreground">
-        Technical details
-      </summary>
-      <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11px] bg-muted/50 rounded-lg p-3">
-{message}
-      </pre>
-    </details>
-  </div>
-);
-
-
 const Stat = ({ label, value, mono }: { label: string; value: string; mono?: boolean }) => (
   <div className="rounded-xl bg-muted/40 px-3 py-2 min-w-0">
     <dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt>
-    <dd
-      className={cn("font-medium truncate", mono && "font-mono text-xs")}
-      title={value}
-    >
+    <dd className={cn("font-medium truncate", mono && "font-mono text-xs")} title={value}>
       {value}
     </dd>
   </div>
 );
-
-const ProcessingStatus = ({
-  phase,
-  elapsed,
-  scale,
-}: {
-  phase: Phase;
-  elapsed: number;
-  scale: number;
-}) => {
-  const activeIdx = PHASES.findIndex((p) => p.key === phase);
-  const current = PHASES[Math.max(0, activeIdx)] ?? PHASES[0];
-  const pct = phase === "error" ? 100 : current.pct;
-
-  return (
-    <div className="w-full max-w-sm rounded-2xl border bg-card/95 backdrop-blur p-5 space-y-4 shadow-lg">
-      <div className="flex items-center gap-3">
-        <Loader2 className="w-5 h-5 animate-spin text-primary" />
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium truncate">Upscaling {scale}×</p>
-          <p className="text-xs text-muted-foreground">{current.label}…</p>
-        </div>
-        <span className="text-xs font-mono text-muted-foreground tabular-nums">{elapsed}s</span>
-      </div>
-      <Progress value={pct} className="h-1.5" />
-      <ol className="space-y-1.5">
-        {PHASES.filter((p) => p.key !== "done").map((p, i) => {
-          const done = i < activeIdx;
-          const active = i === activeIdx;
-          return (
-            <li
-              key={p.key}
-              className={cn(
-                "flex items-center gap-2 text-xs",
-                done && "text-foreground",
-                active && "text-foreground font-medium",
-                !done && !active && "text-muted-foreground/60",
-              )}
-            >
-              {done ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0" />
-              ) : active ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" />
-              ) : (
-                <span className="w-3.5 h-3.5 rounded-full border border-current shrink-0" />
-              )}
-              {p.label}
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-};
 
 export default ImageUpscaler;

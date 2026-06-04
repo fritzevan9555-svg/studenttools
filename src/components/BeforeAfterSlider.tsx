@@ -7,15 +7,10 @@ interface BeforeAfterSliderProps {
   afterUrl: string;
   beforeLabel?: string;
   afterLabel?: string;
-  aspectRatio?: number; // width / height
+  aspectRatio?: number;
   className?: string;
 }
 
-/**
- * Smooth, pointer-driven before/after comparison slider.
- * Both images render at identical size, the "after" image is clipped
- * via inset-clip so there are no scale or alignment hacks.
- */
 export const BeforeAfterSlider = ({
   beforeUrl,
   afterUrl,
@@ -54,22 +49,13 @@ export const BeforeAfterSlider = ({
     };
   }, [updateFromClientX]);
 
-  const onPointerDown = (e: React.PointerEvent) => {
-    draggingRef.current = true;
-    updateFromClientX(e.clientX);
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowLeft") setPos((p) => Math.max(0, p - 2));
-    if (e.key === "ArrowRight") setPos((p) => Math.min(100, p + 2));
-    if (e.key === "Home") setPos(0);
-    if (e.key === "End") setPos(100);
-  };
-
   return (
     <div
       ref={containerRef}
-      onPointerDown={onPointerDown}
+      onPointerDown={(e) => {
+        draggingRef.current = true;
+        updateFromClientX(e.clientX);
+      }}
       className={cn(
         "relative w-full overflow-hidden rounded-2xl bg-muted/40 select-none touch-none cursor-ew-resize",
         className,
@@ -81,16 +67,14 @@ export const BeforeAfterSlider = ({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(pos)}
-      onKeyDown={onKeyDown}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") setPos((p) => Math.max(0, p - 2));
+        if (e.key === "ArrowRight") setPos((p) => Math.min(100, p + 2));
+        if (e.key === "Home") setPos(0);
+        if (e.key === "End") setPos(100);
+      }}
     >
-      {/* After (full) */}
-      <img
-        src={afterUrl}
-        alt={afterLabel}
-        className="absolute inset-0 w-full h-full object-contain pointer-events-none"
-        draggable={false}
-      />
-      {/* Before (clipped to left side) */}
+      <img src={afterUrl} alt={afterLabel} className="absolute inset-0 w-full h-full object-contain pointer-events-none" draggable={false} />
       <img
         src={beforeUrl}
         alt={beforeLabel}
@@ -98,17 +82,11 @@ export const BeforeAfterSlider = ({
         style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}
         draggable={false}
       />
-
-      {/* Divider + handle */}
-      <div
-        className="absolute inset-y-0 w-0.5 bg-primary pointer-events-none transition-[left] duration-75"
-        style={{ left: `${pos}%` }}
-      >
+      <div className="absolute inset-y-0 w-0.5 bg-primary pointer-events-none" style={{ left: `${pos}%` }}>
         <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-10 h-10 rounded-full bg-primary text-primary-foreground grid place-items-center shadow-lg ring-4 ring-background/40">
           <SplitSquareHorizontal className="w-4 h-4" />
         </div>
       </div>
-
       <span className="absolute top-2 left-2 text-[10px] uppercase tracking-wider bg-background/80 px-2 py-1 rounded-full backdrop-blur">
         {beforeLabel}
       </span>
