@@ -316,20 +316,14 @@ const ImageUpscaler = () => {
       } as never);
       upscalerRef.current = upscaler as never;
 
-      // 3) Decode image and guard against WebGL texture-size limits.
-      // "Invalid array length" is thrown when output_w * output_h * 4 overflows
-      // a typed-array. WebGL also caps single textures (commonly 4096–16384).
+      // 3) Decode image and apply the resize plan computed from the GPU
+      //    max texture size — keeps the output safely under the hard limit.
       setStage("Preparing image…");
       let img = await loadImage(originalUrl);
-      const MAX_OUTPUT = getMaxTextureSize() * 0.9; // safety margin
-      const outW = img.naturalWidth * selectedModel.scale;
-      const outH = img.naturalHeight * selectedModel.scale;
-      if (outW > MAX_OUTPUT || outH > MAX_OUTPUT) {
-        const factor = Math.min(MAX_OUTPUT / outW, MAX_OUTPUT / outH);
-        const targetW = Math.max(1, Math.floor(img.naturalWidth * factor));
-        const targetH = Math.max(1, Math.floor(img.naturalHeight * factor));
-        setStage(`Image too big for ${selectedModel.scale}× — resizing source to ${targetW}×${targetH}…`);
-        img = await resizeImage(img, targetW, targetH);
+      const plan = planResize(img.naturalWidth, img.naturalHeight, selectedModel.scale, maxTexture);
+      if (plan.willResize) {
+        setStage(`Resizing source to ${plan.inputW}×${plan.inputH} to fit your GPU…`);
+        img = await resizeImage(img, plan.inputW, plan.inputH);
       }
 
       // 4) Run — use upscale() which is the supported public API in v1.
