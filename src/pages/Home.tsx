@@ -476,6 +476,14 @@ const TOOLS = [
     long: "A precise rewrite studio. Paraphrase, humanize, improve clarity, simplify or change tone.",
     cta: "Open rewriter",
   },
+  {
+    to: "/file-converter",
+    icon: Repeat,
+    title: "Universal File Converter",
+    description: "Convert images, audio, video and documents — all in your browser.",
+    long: "Inspired by VERT. Convert between JPG/PNG/WebP, MP3/WAV/FLAC, MP4/WebM/GIF, PDF/DOCX/MD/HTML — entirely on-device.",
+    cta: "Open converter",
+  },
 ] as const;
 
 const SectionHeader = ({
