@@ -85,6 +85,36 @@ const loadImage = (url: string) =>
     img.src = url;
   });
 
+// Detect WebGL max texture size so we can downscale oversized inputs
+// before they overflow the typed-array allocation ("Invalid array length").
+const getMaxTextureSize = (): number => {
+  try {
+    const canvas = document.createElement("canvas");
+    const gl =
+      (canvas.getContext("webgl2") as WebGL2RenderingContext | null) ||
+      (canvas.getContext("webgl") as WebGLRenderingContext | null);
+    if (!gl) return 4096;
+    return (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) || 4096;
+  } catch {
+    return 4096;
+  }
+};
+
+const resizeImage = (img: HTMLImageElement, w: number, h: number) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return reject(new Error("Canvas not available"));
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, w, h);
+    const out = new Image();
+    out.onload = () => resolve(out);
+    out.onerror = () => reject(new Error("Resize failed"));
+    out.src = canvas.toDataURL("image/png");
+  });
+
 const ImageUpscaler = () => {
   const [file, setFile] = useState<File | null>(null);
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
@@ -197,28 +227,43 @@ const ImageUpscaler = () => {
 
       if (cancelRef.current.aborted) throw new Error("Cancelled");
 
-      // 2) Build upscaler with chosen model
-      // Dispose previous instance if any
+      // 2) Build upscaler with chosen model. Patch settings go in the
+      // constructor (not execute) so big images stream through small tiles.
       await upscalerRef.current?.dispose?.();
-      const upscaler = new Upscaler({ model: modelMod.default as never });
+      const upscaler = new Upscaler({
+        model: modelMod.default as never,
+        patchSize: 64,
+        padding: 2,
+      } as never);
       upscalerRef.current = upscaler as never;
 
-      // 3) Decode image
+      // 3) Decode image and guard against WebGL texture-size limits.
+      // "Invalid array length" is thrown when output_w * output_h * 4 overflows
+      // a typed-array. WebGL also caps single textures (commonly 4096–16384).
       setStage("Preparing image…");
-      const img = await loadImage(originalUrl);
+      let img = await loadImage(originalUrl);
+      const MAX_OUTPUT = getMaxTextureSize() * 0.9; // safety margin
+      const outW = img.naturalWidth * selectedModel.scale;
+      const outH = img.naturalHeight * selectedModel.scale;
+      if (outW > MAX_OUTPUT || outH > MAX_OUTPUT) {
+        const factor = Math.min(MAX_OUTPUT / outW, MAX_OUTPUT / outH);
+        const targetW = Math.max(1, Math.floor(img.naturalWidth * factor));
+        const targetH = Math.max(1, Math.floor(img.naturalHeight * factor));
+        setStage(`Image too big for ${selectedModel.scale}× — resizing source to ${targetW}×${targetH}…`);
+        img = await resizeImage(img, targetW, targetH);
+      }
 
-      // 4) Run with patch-based progress reporting
+      // 4) Run — use upscale() which is the supported public API in v1.
       setStage("Enhancing image…");
-      const isMaxim = selectedModel.id.startsWith("maxim-");
-      const result = (await upscaler.execute(img, {
+      const result = (await (upscaler as unknown as {
+        upscale: (img: HTMLImageElement, opts: unknown) => Promise<string>;
+      }).upscale(img, {
         output: "base64",
-        patchSize: isMaxim ? 64 : 64,
-        padding: 2,
         progress: (rate: number) => {
           if (cancelRef.current.aborted) return;
           setProgress(Math.round(rate * 100));
         },
-      } as never)) as unknown as string;
+      })) as string;
 
       if (cancelRef.current.aborted) throw new Error("Cancelled");
 
