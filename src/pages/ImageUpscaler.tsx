@@ -457,6 +457,69 @@ const ImageUpscaler = () => {
   );
 };
 
+const isAuthError = (msg: string) => {
+  const s = msg.toLowerCase();
+  return (
+    s.includes("unauthenticated") ||
+    s.includes("unauthorized") ||
+    s.includes("401") ||
+    s.includes("invalid authentication") ||
+    s.includes("replicate_api_token")
+  );
+};
+
+const ReplicateAuthErrorPanel = ({ message }: { message: string }) => (
+  <div className="rounded-2xl border border-destructive/40 bg-destructive/5 p-5 space-y-4">
+    <div className="flex items-start gap-3">
+      <div className="w-9 h-9 rounded-xl bg-destructive/10 text-destructive grid place-items-center shrink-0">
+        <KeyRound className="w-4 h-4" />
+      </div>
+      <div className="space-y-1">
+        <p className="font-medium text-destructive">Replicate authentication failed</p>
+        <p className="text-sm text-muted-foreground">
+          The upscaler couldn't sign in to Replicate. This usually means the{" "}
+          <code className="font-mono text-xs px-1 py-0.5 rounded bg-muted">REPLICATE_API_TOKEN</code>{" "}
+          stored in your project is missing, expired, or invalid.
+        </p>
+      </div>
+    </div>
+
+    <div className="rounded-xl border bg-background/60 p-4 text-sm">
+      <p className="font-medium mb-2">How to fix it</p>
+      <ol className="list-decimal pl-5 space-y-1.5 text-muted-foreground">
+        <li>
+          Open{" "}
+          <a
+            href="https://replicate.com/account/api-tokens"
+            target="_blank"
+            rel="noreferrer"
+            className="text-primary underline-offset-2 hover:underline inline-flex items-center gap-1"
+          >
+            Replicate → API tokens <ExternalLink className="w-3 h-3" />
+          </a>{" "}
+          and copy a token (starts with <code className="font-mono text-xs">r8_</code>).
+        </li>
+        <li>Make sure your Replicate account has billing enabled — Real-ESRGAN runs on a paid GPU.</li>
+        <li>
+          Paste the token into the project secret{" "}
+          <code className="font-mono text-xs px-1 py-0.5 rounded bg-muted">REPLICATE_API_TOKEN</code>{" "}
+          (Backend → Secrets), then retry.
+        </li>
+      </ol>
+    </div>
+
+    <details className="text-xs text-muted-foreground">
+      <summary className="cursor-pointer select-none hover:text-foreground">
+        Technical details
+      </summary>
+      <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11px] bg-muted/50 rounded-lg p-3">
+{message}
+      </pre>
+    </details>
+  </div>
+);
+
+
 const Stat = ({ label, value, mono }: { label: string; value: string; mono?: boolean }) => (
   <div className="rounded-xl bg-muted/40 px-3 py-2 min-w-0">
     <dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt>
