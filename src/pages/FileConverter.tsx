@@ -497,9 +497,17 @@ const FileConverter = () => {
         {jobs.length > 0 && (
           <div className="mt-8 space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-3">
-              <p className="text-sm text-muted-foreground">
-                {stats.done}/{stats.total} converted
-              </p>
+              <div className="space-y-1">
+                <p className="text-sm font-medium">
+                  Queue · {stats.done}/{stats.total} converted
+                  {stats.errors > 0 && (
+                    <span className="text-destructive ml-2">· {stats.errors} failed</span>
+                  )}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {busyId ? "Processing…" : stats.pending > 0 ? `${stats.pending} pending` : "All done"}
+                </p>
+              </div>
               <div className="flex gap-2">
                 <Button
                   variant="outline"
@@ -519,8 +527,19 @@ const FileConverter = () => {
               </div>
             </div>
 
+            {/* Overall queue progress */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <span>Overall progress</span>
+                <span className="tabular-nums">{stats.overall}%</span>
+              </div>
+              <Progress value={stats.overall} className="h-2" />
+            </div>
+
             {jobs.map((job) => {
               const Icon = CATEGORY_ICON[job.category];
+              const steps = STEPS_FOR[job.category];
+              const activeIdx = steps.indexOf(job.step);
               return (
                 <motion.div
                   key={job.id}
@@ -530,18 +549,56 @@ const FileConverter = () => {
                   className="rounded-xl border border-border bg-card/50 backdrop-blur p-4 flex flex-col sm:flex-row sm:items-center gap-3"
                 >
                   <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
-                      <Icon className="w-5 h-5" />
+                    <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0 relative">
+                      {job.status === "running" ? (
+                        <Loader2 className="w-5 h-5 animate-spin text-[hsl(var(--accent))]" />
+                      ) : job.status === "done" ? (
+                        <CheckCircle2 className="w-5 h-5 text-[hsl(var(--success))]" />
+                      ) : job.status === "error" ? (
+                        <AlertCircle className="w-5 h-5 text-destructive" />
+                      ) : (
+                        <Icon className="w-5 h-5" />
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium truncate text-sm">{job.file.name}</p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-medium truncate text-sm">{job.file.name}</p>
+                        {job.status === "running" && (
+                          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[hsl(var(--accent)/0.15)] text-[hsl(var(--accent))] font-semibold tabular-nums">
+                            {job.progress}%
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         {formatBytes(job.file.size)} · {job.category}
+                        {job.status === "done" && " · ready"}
                       </p>
-                      {(job.status === "running" || job.stage) && (
-                        <div className="mt-2 space-y-1">
+
+                      {(job.status === "running" || job.status === "done") && (
+                        <div className="mt-2 space-y-2">
                           <Progress value={job.progress} className="h-1.5" />
-                          <p className="text-[11px] text-muted-foreground">{job.stage}</p>
+                          {/* Step pills */}
+                          <div className="flex flex-wrap gap-1">
+                            {steps.map((s, idx) => {
+                              const isDone = job.status === "done" || idx < activeIdx;
+                              const isActive = job.status === "running" && idx === activeIdx;
+                              return (
+                                <span
+                                  key={s}
+                                  className={cn(
+                                    "inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border transition-colors",
+                                    isActive && "border-[hsl(var(--accent))] bg-[hsl(var(--accent)/0.12)] text-[hsl(var(--accent))]",
+                                    isDone && !isActive && "border-transparent bg-[hsl(var(--success)/0.12)] text-[hsl(var(--success))]",
+                                    !isActive && !isDone && "border-border text-muted-foreground",
+                                  )}
+                                >
+                                  {isActive && <Loader2 className="w-2.5 h-2.5 animate-spin" />}
+                                  {isDone && !isActive && <CheckCircle2 className="w-2.5 h-2.5" />}
+                                  {STEP_LABEL[s]}
+                                </span>
+                              );
+                            })}
+                          </div>
                         </div>
                       )}
                       {job.error && (
@@ -551,6 +608,7 @@ const FileConverter = () => {
                       )}
                     </div>
                   </div>
+
 
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground">to</span>
