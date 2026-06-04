@@ -218,7 +218,7 @@ const ImageUpscaler = () => {
           if (cancelRef.current.aborted) return;
           setProgress(Math.round(rate * 100));
         },
-      } as never)) as string;
+      } as never)) as unknown as string;
 
       if (cancelRef.current.aborted) throw new Error("Cancelled");
 
