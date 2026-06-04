@@ -286,7 +286,7 @@ interface Job {
   target: string;
   status: "idle" | "running" | "done" | "error";
   progress: number;
-  stage: string;
+  step: Step;
   resultUrl?: string;
   resultName?: string;
   error?: string;
