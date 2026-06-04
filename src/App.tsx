@@ -37,6 +37,7 @@ const App = () => (
           <Route path="/background-remover" element={<BackgroundRemover />} />
           <Route path="/image-upscaler" element={<ImageUpscaler />} />
           <Route path="/tools/paraphraser-humanizer" element={<ParaphraserHumanizer />} />
+          <Route path="/file-converter" element={<FileConverter />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
