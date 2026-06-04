@@ -366,7 +366,9 @@ const ImageUpscaler = () => {
               </div>
             </div>
 
-            {error && (
+            {error && (isAuthError(error) ? (
+              <ReplicateAuthErrorPanel message={error} />
+            ) : (
               <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 flex items-start gap-3 text-sm">
                 <AlertCircle className="w-4 h-4 mt-0.5 text-destructive shrink-0" />
                 <div>
@@ -374,7 +376,7 @@ const ImageUpscaler = () => {
                   <p className="text-muted-foreground">{error}</p>
                 </div>
               </div>
-            )}
+            ))}
 
             {/* Preview / comparison */}
             <div
