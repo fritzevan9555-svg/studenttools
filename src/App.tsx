@@ -14,6 +14,7 @@ import SimilarityChecker from "./pages/SimilarityChecker.tsx";
 import BackgroundRemover from "./pages/BackgroundRemover.tsx";
 import ImageUpscaler from "./pages/ImageUpscaler.tsx";
 import ParaphraserHumanizer from "./pages/ParaphraserHumanizer.tsx";
+import FileConverter from "./pages/FileConverter.tsx";
 
 const queryClient = new QueryClient();
 
