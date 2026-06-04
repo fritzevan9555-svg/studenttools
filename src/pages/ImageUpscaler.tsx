@@ -85,6 +85,36 @@ const loadImage = (url: string) =>
     img.src = url;
   });
 
+// Detect WebGL max texture size so we can downscale oversized inputs
+// before they overflow the typed-array allocation ("Invalid array length").
+const getMaxTextureSize = (): number => {
+  try {
+    const canvas = document.createElement("canvas");
+    const gl =
+      (canvas.getContext("webgl2") as WebGL2RenderingContext | null) ||
+      (canvas.getContext("webgl") as WebGLRenderingContext | null);
+    if (!gl) return 4096;
+    return (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) || 4096;
+  } catch {
+    return 4096;
+  }
+};
+
+const resizeImage = (img: HTMLImageElement, w: number, h: number) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return reject(new Error("Canvas not available"));
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, w, h);
+    const out = new Image();
+    out.onload = () => resolve(out);
+    out.onerror = () => reject(new Error("Resize failed"));
+    out.src = canvas.toDataURL("image/png");
+  });
+
 const ImageUpscaler = () => {
   const [file, setFile] = useState<File | null>(null);
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
