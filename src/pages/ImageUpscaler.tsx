@@ -10,6 +10,8 @@ import {
   X,
   AlertCircle,
   CheckCircle2,
+  KeyRound,
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
