@@ -71,26 +71,36 @@ const MAX_BYTES = 200 * 1024 * 1024; // 200 MB
 // -----------------------------------------------------------------------------
 // Image conversion via canvas
 // -----------------------------------------------------------------------------
-async function convertImage(file: File, target: string): Promise<Blob> {
+async function convertImage(
+  file: File,
+  target: string,
+  onProgress: (p: number) => void,
+  onStep: (s: Step) => void,
+): Promise<Blob> {
   const url = URL.createObjectURL(file);
   try {
+    onStep("decoding");
+    onProgress(15);
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const i = new Image();
       i.onload = () => resolve(i);
       i.onerror = () => reject(new Error("Could not decode image"));
       i.src = url;
     });
+    onStep("converting");
+    onProgress(45);
     const canvas = document.createElement("canvas");
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas unavailable");
-    // White background for formats without alpha
     if (target === "jpeg" || target === "bmp") {
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     ctx.drawImage(img, 0, 0);
+    onStep("encoding");
+    onProgress(75);
     const mime = MIME_FOR[target];
     const blob: Blob = await new Promise((resolve, reject) =>
       canvas.toBlob(
@@ -99,6 +109,7 @@ async function convertImage(file: File, target: string): Promise<Blob> {
         target === "jpeg" || target === "webp" ? 0.92 : undefined,
       ),
     );
+    onProgress(100);
     return blob;
   } finally {
     URL.revokeObjectURL(url);
