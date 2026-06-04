@@ -43,7 +43,7 @@ type Enhancement = "default" | "photo" | "art" | "anime" | "text";
 
 const ENHANCEMENT_OPTIONS: { value: Enhancement; label: string }[] = [
   { value: "default", label: "General" },
-  { value: "photo", label: "Photograph" },
+  { value: "photo", label: "Photograph (face enhance)" },
   { value: "art", label: "Artwork / Painting" },
   { value: "anime", label: "Anime / Illustration" },
   { value: "text", label: "Text / Documents" },
