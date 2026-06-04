@@ -160,23 +160,22 @@ async function convertMedia(
   file: File,
   target: string,
   onProgress: (p: number) => void,
-  onStage: (s: string) => void,
+  onStep: (s: Step) => void,
 ): Promise<Blob> {
-  onStage("Loading converter engine…");
+  onStep("loading-engine");
   const ffmpeg = await getFFmpeg();
   const { fetchFile } = await import("@ffmpeg/util");
 
   const inputName = `in_${Date.now()}.${file.name.split(".").pop() || "bin"}`;
   const outputName = `out_${Date.now()}.${target}`;
 
-  onStage("Reading file…");
+  onStep("reading");
   await ffmpeg.writeFile(inputName, await fetchFile(file));
 
   ffmpeg.on("progress", ({ progress }: { progress: number }) => {
     if (Number.isFinite(progress)) onProgress(Math.min(100, Math.max(0, Math.round(progress * 100))));
   });
 
-  // Smart default args per target
   const args: string[] = ["-i", inputName];
   if (target === "mp3") args.push("-b:a", "192k");
   if (target === "aac" || target === "m4a") args.push("-b:a", "192k");
@@ -185,10 +184,10 @@ async function convertMedia(
   if (target === "webm") args.push("-c:v", "libvpx", "-b:v", "1M", "-c:a", "libvorbis");
   args.push(outputName);
 
-  onStage("Converting…");
+  onStep("converting");
   await ffmpeg.exec(args);
 
-  onStage("Finalizing…");
+  onStep("finalizing");
   const data = await ffmpeg.readFile(outputName);
   await ffmpeg.deleteFile(inputName).catch(() => {});
   await ffmpeg.deleteFile(outputName).catch(() => {});
