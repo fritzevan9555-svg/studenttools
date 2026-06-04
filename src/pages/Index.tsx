@@ -22,13 +22,13 @@ const Index = () => {
   itemsRef.current = items;
 
   useEffect(() => {
-    document.title = "CleanPic — Remove image metadata in your browser";
+    document.title = "StudentTools — Remove image metadata in your browser";
     const meta =
       document.querySelector('meta[name="description"]') ||
       document.head.appendChild(Object.assign(document.createElement("meta"), { name: "description" }));
     meta.setAttribute(
       "content",
-      "CleanPic strips EXIF, GPS and camera metadata from JPEG, PNG and WebP images entirely in your browser. Free, private, no upload."
+      "StudentTools strips EXIF, GPS and camera metadata from JPEG, PNG and WebP images entirely in your browser. Free, private, no upload."
     );
   }, []);
 
@@ -134,7 +134,7 @@ const Index = () => {
           >
             <ShieldCheck className="w-5 h-5" />
           </div>
-          <span className="font-semibold tracking-tight text-lg">CleanPic</span>
+          <span className="font-semibold tracking-tight text-lg">StudentTools</span>
         </Link>
         <div className="flex items-center gap-2">
           <Link
@@ -173,7 +173,7 @@ const Index = () => {
           </h1>
           <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
             Photos can secretly carry your location, device details, and timestamps.
-            CleanPic removes hidden data from one image or many — right in your browser.
+            StudentTools removes hidden data from one image or many — right in your browser.
           </p>
         </section>
 
@@ -218,7 +218,7 @@ const Index = () => {
         <Faq />
 
         <footer className="text-center text-sm text-muted-foreground pt-8 border-t">
-          <p>CleanPic · Built for privacy. No uploads, no tracking, no accounts.</p>
+          <p>StudentTools · Built for privacy. No uploads, no tracking, no accounts.</p>
         </footer>
       </main>
     </div>

@@ -55,8 +55,8 @@ const PdfToolkit = () => {
 
   useEffect(() => {
     document.title = active
-      ? `${TOOLS.find((t) => t.id === active)?.title ?? "PDF Toolkit"} — CleanPic`
-      : "PDF Toolkit — CleanPic";
+      ? `${TOOLS.find((t) => t.id === active)?.title ?? "PDF Toolkit"} — StudentTools`
+      : "PDF Toolkit — StudentTools";
     const meta =
       document.querySelector('meta[name="description"]') ||
       document.head.appendChild(
@@ -103,7 +103,7 @@ const PdfToolkit = () => {
           >
             <ShieldCheck className="w-5 h-5" />
           </div>
-          <span className="font-semibold tracking-tight text-lg">CleanPic</span>
+          <span className="font-semibold tracking-tight text-lg">StudentTools</span>
         </Link>
         <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground rounded-full border bg-card/60 px-3 py-1.5">
           <Lock className="w-3.5 h-3.5 text-success" />

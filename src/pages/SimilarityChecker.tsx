@@ -135,7 +135,7 @@ export default function SimilarityChecker() {
     <div className="min-h-screen container max-w-6xl py-10">
       <div className="flex items-center justify-between mb-8 animate-fade-in">
         <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft className="w-4 h-4" /> Back to Maison
+          <ArrowLeft className="w-4 h-4" /> Back to StudentTools
         </Link>
         <span className="hidden sm:inline-flex items-center gap-2 text-xs glass rounded-full px-4 py-2 text-muted-foreground">
           <ShieldCheck className="w-3.5 h-3.5 text-[hsl(var(--accent))]" /> Unofficial AI & web-source checker

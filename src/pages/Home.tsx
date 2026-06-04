@@ -1,26 +1,63 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine, Sparkles, X, TypeIcon, Search, Scissors, Maximize2, Wand2 } from "lucide-react";
+import { motion, useMotionValue, useSpring, useTransform, useScroll } from "framer-motion";
+import {
+  ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine,
+  Sparkles, TypeIcon, Search, Scissors, Maximize2, Wand2, GraduationCap, Menu, X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from "@/components/ui/dialog";
+import logoAsset from "@/assets/student-tools-logo.png.asset.json";
 
-const WELCOME_KEY = "cleanpic_welcomed_v1";
+const WELCOME_KEY = "studenttools_welcomed_v1";
 
 const Home = () => {
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [learnMore, setLearnMore] = useState<null | (typeof TOOLS)[number]>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  // Cursor glow follower
+  const cursorX = useMotionValue(-200);
+  const cursorY = useMotionValue(-200);
+  const glowX = useSpring(cursorX, { stiffness: 120, damping: 20 });
+  const glowY = useSpring(cursorY, { stiffness: 120, damping: 20 });
+
+  // Parallax hero
+  const { scrollY } = useScroll();
+  const heroY = useTransform(scrollY, [0, 600], [0, 120]);
+  const heroOpacity = useTransform(scrollY, [0, 400], [1, 0.4]);
 
   useEffect(() => {
-    document.title = "CleanPic — Privacy tools for images & PDFs";
+    document.title = "StudentTools — Free, private tools for students";
     const meta =
       document.querySelector('meta[name="description"]') ||
       document.head.appendChild(Object.assign(document.createElement("meta"), { name: "description" }));
-    meta.setAttribute("content", "An elegant, private suite of in-browser tools for images, PDFs, media compression and handwriting.");
+    meta.setAttribute(
+      "content",
+      "A free, private suite of in-browser tools for students: PDF toolkit, image cleaner, compressor, handwriting, paraphraser and more.",
+    );
     if (!localStorage.getItem(WELCOME_KEY)) {
-      const t = setTimeout(() => setWelcomeOpen(true), 600);
+      const t = setTimeout(() => setWelcomeOpen(true), 700);
       return () => clearTimeout(t);
     }
   }, []);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    const onMove = (e: MouseEvent) => {
+      cursorX.set(e.clientX);
+      cursorY.set(e.clientY);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("mousemove", onMove);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("mousemove", onMove);
+    };
+  }, [cursorX, cursorY]);
 
   const dismissWelcome = () => {
     localStorage.setItem(WELCOME_KEY, "1");
@@ -28,79 +65,275 @@ const Home = () => {
   };
 
   return (
-    <div className="min-h-screen relative overflow-hidden">
-      {/* Ambient luxury glow */}
-      <div className="pointer-events-none absolute inset-x-0 -top-40 h-[500px] opacity-60"
-        style={{ background: "radial-gradient(ellipse at center, hsl(38 55% 70% / 0.18), transparent 60%)" }} />
+    <div className="min-h-screen relative overflow-x-clip">
+      {/* Cursor glow (desktop only) */}
+      <motion.div
+        aria-hidden
+        className="pointer-events-none fixed z-[60] h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full hidden md:block"
+        style={{
+          left: glowX,
+          top: glowY,
+          background:
+            "radial-gradient(circle, hsl(38 80% 60% / 0.18), hsl(38 80% 60% / 0.06) 40%, transparent 70%)",
+          mixBlendMode: "multiply",
+        }}
+      />
 
-      <header className="container max-w-6xl pt-8 pb-4 flex items-center justify-between animate-fade-in">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center text-primary-foreground shadow-[var(--shadow-soft)]"
-            style={{ background: "var(--gradient-dark)" }}>
-            <ShieldCheck className="w-5 h-5 text-[hsl(var(--accent))]" />
-          </div>
-          <div className="flex flex-col leading-tight">
-            <span className="font-serif text-xl tracking-tight">CleanPic</span>
-            <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Private · Maison</span>
-          </div>
-        </div>
-        <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground glass rounded-full px-4 py-2">
-          <Lock className="w-3.5 h-3.5 text-[hsl(var(--accent))]" />
-          100% in your browser
-        </div>
-      </header>
+      {/* Animated aurora background */}
+      <div className="pointer-events-none fixed inset-0 -z-10">
+        <div className="aurora" />
+        <div className="grid-pattern absolute inset-0 opacity-60" />
+        <div className="noise" />
+      </div>
 
-      <main className="container max-w-6xl pb-24 relative">
-        <section className="text-center space-y-6 pt-12 sm:pt-24 animate-luxury-enter">
-          <span className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-gold font-medium">
-            <Sparkles className="w-3 h-3" /> An exclusive suite
-          </span>
-          <h1 className="font-serif text-5xl sm:text-7xl font-medium tracking-tight leading-[1.05]">
-            Refined tools, <span className="text-gold italic">privately</span> crafted.
+      {/* Sticky glass nav */}
+      <motion.header
+        initial={{ y: -40, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+        className={`fixed top-0 inset-x-0 z-50 transition-all duration-500 ${
+          scrolled ? "py-2" : "py-4"
+        }`}
+      >
+        <div
+          className={`container max-w-6xl flex items-center justify-between rounded-2xl px-4 sm:px-5 py-2.5 transition-all duration-500 ${
+            scrolled ? "glass shadow-[var(--shadow-soft)]" : "bg-transparent"
+          }`}
+        >
+          <Link to="/" className="flex items-center gap-3 group">
+            <motion.div whileHover={{ rotate: -6, scale: 1.05 }} className="relative">
+              <img
+                src={logoAsset.url}
+                alt="StudentTools logo"
+                className="h-10 w-10 object-contain"
+              />
+            </motion.div>
+            <div className="flex flex-col leading-tight">
+              <span className="font-semibold tracking-tight text-lg">
+                Student<span className="text-gold">Tools</span>
+              </span>
+              <span className="text-[9px] uppercase tracking-[0.3em] text-muted-foreground hidden sm:block">
+                Free · Private · In-browser
+              </span>
+            </div>
+          </Link>
+
+          <nav className="hidden md:flex items-center gap-1">
+            {NAV.map((n) => (
+              <a
+                key={n.href}
+                href={n.href}
+                className="px-3 py-2 text-sm text-foreground/80 hover:text-foreground rounded-lg hover:bg-foreground/5 transition-colors relative group"
+              >
+                {n.label}
+                <span className="absolute inset-x-3 -bottom-0.5 h-px bg-[hsl(var(--accent))] origin-left scale-x-0 group-hover:scale-x-100 transition-transform duration-300" />
+              </a>
+            ))}
+            <div className="ml-3 flex items-center gap-2 text-xs text-muted-foreground glass rounded-full px-3 py-1.5">
+              <Lock className="w-3.5 h-3.5 text-[hsl(var(--accent))]" />
+              100% in your browser
+            </div>
+          </nav>
+
+          <button
+            className="md:hidden p-2 rounded-lg glass"
+            onClick={() => setMobileOpen((v) => !v)}
+            aria-label="Toggle menu"
+          >
+            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
+
+        {/* Mobile drawer */}
+        <motion.div
+          initial={false}
+          animate={{ height: mobileOpen ? "auto" : 0, opacity: mobileOpen ? 1 : 0 }}
+          className="md:hidden overflow-hidden container max-w-6xl"
+        >
+          <div className="glass rounded-2xl mt-2 p-3 flex flex-col gap-1">
+            {NAV.map((n) => (
+              <a
+                key={n.href}
+                href={n.href}
+                onClick={() => setMobileOpen(false)}
+                className="px-3 py-2.5 text-sm rounded-lg hover:bg-foreground/5"
+              >
+                {n.label}
+              </a>
+            ))}
+          </div>
+        </motion.div>
+      </motion.header>
+
+      <main className="container max-w-6xl pb-24 relative pt-28 sm:pt-36">
+        {/* HERO */}
+        <motion.section
+          style={{ y: heroY, opacity: heroOpacity }}
+          className="relative text-center space-y-7 pt-8 sm:pt-16"
+        >
+          {/* Floating 3D-ish orbs */}
+          <FloatingOrb className="absolute -top-10 left-[10%] w-24 h-24" delay={0} />
+          <FloatingOrb className="absolute top-32 right-[8%] w-32 h-32" delay={1.2} dark />
+          <FloatingOrb className="absolute -bottom-10 left-[20%] w-20 h-20" delay={0.6} />
+
+          <motion.span
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] font-medium glass rounded-full px-4 py-2 text-foreground/80"
+          >
+            <Sparkles className="w-3 h-3 text-[hsl(var(--accent))]" />
+            A free toolkit for the modern student
+          </motion.span>
+
+          <h1 className="text-5xl sm:text-7xl md:text-8xl font-semibold tracking-tight leading-[1] text-balance max-w-4xl mx-auto">
+            <RevealText text="Smart tools." />
+            <br />
+            <span className="text-gold animate-gradient inline-block">
+              <RevealText text="Privately yours." delay={0.5} />
+            </span>
           </h1>
-          <p className="text-muted-foreground text-base sm:text-lg max-w-2xl mx-auto leading-relaxed">
-            A considered collection for the modern professional. Everything runs entirely in your
-            browser — no uploads, no accounts, no compromise.
-          </p>
-          <div className="flex items-center justify-center gap-3 pt-2">
-            <Button variant="luxury" size="lg" asChild>
-              <a href="#tools">Explore the collection <ArrowRight className="w-4 h-4" /></a>
+
+          <motion.p
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.9, duration: 0.7 }}
+            className="text-muted-foreground text-base sm:text-lg max-w-2xl mx-auto leading-relaxed text-balance"
+          >
+            Everything a student needs — PDF tools, image cleaners, compressors, handwriting,
+            paraphraser and more. All running entirely in your browser. No uploads. No accounts.
+          </motion.p>
+
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 1.1, duration: 0.6 }}
+            className="flex flex-wrap items-center justify-center gap-3 pt-2"
+          >
+            <Button variant="luxury" size="lg" className="shine group" asChild>
+              <a href="#tools">
+                Explore the toolkit
+                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+              </a>
             </Button>
             <Button variant="outline" size="lg" onClick={() => setWelcomeOpen(true)}>
-              Our philosophy
+              How it works
             </Button>
-          </div>
+          </motion.div>
+
+          {/* Trust strip */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 1.4 }}
+            className="flex flex-wrap justify-center gap-x-8 gap-y-3 pt-10 text-xs text-muted-foreground"
+          >
+            {STATS.map((s) => (
+              <div key={s.label} className="flex items-center gap-2">
+                <span className="text-foreground font-semibold text-base">{s.value}</span>
+                <span className="uppercase tracking-[0.2em]">{s.label}</span>
+              </div>
+            ))}
+          </motion.div>
+
           <div className="luxury-divider mx-auto max-w-xs mt-10" />
+        </motion.section>
+
+        {/* TOOLS GRID */}
+        <section id="tools" className="mt-20 sm:mt-28 scroll-mt-24">
+          <SectionHeader
+            kicker="The collection"
+            title="Every tool a student needs"
+            subtitle="Nine premium, privacy-first utilities — designed to look good and feel fast."
+          />
+          <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {TOOLS.map((t, i) => (
+              <ChoiceCard key={t.to} tool={t} index={i} onLearnMore={() => setLearnMore(t)} />
+            ))}
+          </div>
         </section>
 
-        <section id="tools" className="mt-16 grid sm:grid-cols-2 lg:grid-cols-3 gap-6 animate-luxury-enter" style={{ animationDelay: "0.15s" }}>
-          {TOOLS.map((t, i) => (
-            <ChoiceCard key={t.to} tool={t} index={i} onLearnMore={() => setLearnMore(t)} />
-          ))}
+        {/* FEATURES */}
+        <section id="features" className="mt-28 scroll-mt-24">
+          <SectionHeader
+            kicker="Why students choose us"
+            title="Built for focus, not friction"
+            subtitle="Premium feel, zero compromise on speed or privacy."
+          />
+          <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {FEATURES.map((f, i) => (
+              <FeatureCard key={f.title} feature={f} index={i} />
+            ))}
+          </div>
         </section>
 
-        <footer className="text-center text-xs text-muted-foreground pt-16 mt-20">
+        {/* CTA */}
+        <section className="mt-28">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-100px" }}
+            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+            className="relative overflow-hidden rounded-3xl p-10 sm:p-16 text-center"
+            style={{ background: "var(--gradient-hero)" }}
+          >
+            <div className="aurora opacity-40" />
+            <div className="relative z-10 space-y-5">
+              <span className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-[hsl(var(--accent))]">
+                <Sparkles className="w-3 h-3" /> Get started in seconds
+              </span>
+              <h2 className="text-4xl sm:text-5xl font-semibold text-[hsl(38_40%_96%)] text-balance">
+                Ready to make student life <span className="text-gold">simpler?</span>
+              </h2>
+              <p className="text-[hsl(38_20%_85%)] max-w-xl mx-auto">
+                Open any tool. Nothing to install, nothing to sign up for, nothing leaves your device.
+              </p>
+              <div className="pt-2">
+                <Button variant="gold" size="lg" className="shine" asChild>
+                  <a href="#tools">
+                    Browse tools <ArrowRight className="w-4 h-4" />
+                  </a>
+                </Button>
+              </div>
+            </div>
+          </motion.div>
+        </section>
+
+        {/* FOOTER */}
+        <footer className="text-center text-xs text-muted-foreground pt-20 mt-20">
           <div className="luxury-divider max-w-md mx-auto mb-6" />
-          <p className="tracking-[0.2em] uppercase">CleanPic Maison · Crafted for discretion</p>
+          <div className="flex items-center justify-center gap-2 mb-3">
+            <img src={logoAsset.url} alt="" className="h-7 w-7 object-contain" />
+            <span className="font-semibold text-foreground">StudentTools</span>
+          </div>
+          <p className="tracking-[0.2em] uppercase">Free tools for students · Built with care</p>
         </footer>
       </main>
 
       {/* Welcome modal */}
       <Dialog open={welcomeOpen} onOpenChange={setWelcomeOpen}>
-        <DialogContent className="glass border-[hsl(var(--accent)/0.3)] rounded-2xl max-w-md animate-modal-enter">
+        <DialogContent className="glass border-[hsl(var(--accent)/0.3)] rounded-3xl max-w-md animate-modal-enter">
           <DialogHeader>
-            <div className="w-12 h-12 rounded-full mx-auto mb-2 flex items-center justify-center" style={{ background: "var(--gradient-gold)" }}>
-              <Sparkles className="w-5 h-5 text-[hsl(0_0%_8%)]" />
-            </div>
-            <DialogTitle className="font-serif text-3xl text-center">Welcome to the Maison</DialogTitle>
+            <motion.div
+              initial={{ scale: 0.6, rotate: -20, opacity: 0 }}
+              animate={{ scale: 1, rotate: 0, opacity: 1 }}
+              transition={{ type: "spring", stiffness: 200, damping: 14 }}
+              className="w-14 h-14 rounded-2xl mx-auto mb-3 flex items-center justify-center shadow-[var(--shadow-glow)]"
+              style={{ background: "var(--gradient-gold)" }}
+            >
+              <GraduationCap className="w-7 h-7 text-[hsl(220_22%_8%)]" />
+            </motion.div>
+            <DialogTitle className="text-3xl text-center font-semibold">
+              Welcome to StudentTools
+            </DialogTitle>
             <DialogDescription className="text-center text-base leading-relaxed pt-2">
-              A private atelier of browser tools. Nothing you do here ever leaves your device —
-              that is our quiet promise.
+              A premium toolkit for students — everything runs in your browser. Your files never
+              leave your device. That's our promise.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="sm:justify-center pt-2">
-            <Button variant="gold" size="lg" onClick={dismissWelcome}>
-              Begin
+            <Button variant="gold" size="lg" onClick={dismissWelcome} className="shine">
+              Let's go
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -108,22 +341,26 @@ const Home = () => {
 
       {/* Learn-more modal */}
       <Dialog open={!!learnMore} onOpenChange={(o) => !o && setLearnMore(null)}>
-        <DialogContent className="glass border-[hsl(var(--accent)/0.3)] rounded-2xl max-w-md animate-modal-enter">
+        <DialogContent className="glass border-[hsl(var(--accent)/0.3)] rounded-3xl max-w-md animate-modal-enter">
           {learnMore && (
             <>
               <DialogHeader>
-                <div className="w-12 h-12 rounded-xl mb-2 flex items-center justify-center text-primary-foreground"
-                  style={{ background: "var(--gradient-dark)" }}>
-                  <learnMore.icon className="w-5 h-5 text-[hsl(var(--accent))]" />
+                <div
+                  className="w-14 h-14 rounded-2xl mb-2 flex items-center justify-center text-primary-foreground"
+                  style={{ background: "var(--gradient-dark)" }}
+                >
+                  <learnMore.icon className="w-6 h-6 text-[hsl(var(--accent))]" />
                 </div>
-                <DialogTitle className="font-serif text-2xl">{learnMore.title}</DialogTitle>
+                <DialogTitle className="text-2xl font-semibold">{learnMore.title}</DialogTitle>
                 <DialogDescription className="text-base leading-relaxed pt-1">
                   {learnMore.long}
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
-                <Button variant="luxury" asChild>
-                  <Link to={learnMore.to}>{learnMore.cta} <ArrowRight className="w-4 h-4" /></Link>
+                <Button variant="luxury" className="shine" asChild>
+                  <Link to={learnMore.to}>
+                    {learnMore.cta} <ArrowRight className="w-4 h-4" />
+                  </Link>
                 </Button>
               </DialogFooter>
             </>
@@ -134,29 +371,61 @@ const Home = () => {
   );
 };
 
+/* ---------- Helpers & data ---------- */
+
+const NAV = [
+  { label: "Tools", href: "#tools" },
+  { label: "Features", href: "#features" },
+];
+
+const STATS = [
+  { value: "9", label: "Tools" },
+  { value: "100%", label: "In-browser" },
+  { value: "0", label: "Uploads" },
+  { value: "Free", label: "Forever" },
+];
+
+const FEATURES = [
+  {
+    icon: Lock,
+    title: "Total privacy",
+    desc: "Every operation runs locally. Your files never touch a server. Ever.",
+  },
+  {
+    icon: Sparkles,
+    title: "Premium feel",
+    desc: "Considered typography, smooth animations and tactile interactions on every page.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "No accounts",
+    desc: "Just open a tool and start. No signups, no trackers, no paywalls.",
+  },
+];
+
 const TOOLS = [
   {
     to: "/image-cleaner",
     icon: ImageIcon,
     title: "Metadata Cleaner",
     description: "Strip hidden EXIF, GPS and camera data from JPEG, PNG and WebP.",
-    long: "Photographs carry invisible passengers — location, device, timestamps. Our Metadata Cleaner removes them silently, in your browser, restoring the image to its essence.",
+    long: "Photographs carry invisible passengers — location, device, timestamps. This cleaner removes them silently, in your browser.",
     cta: "Open cleaner",
   },
   {
     to: "/pdf-toolkit",
     icon: FileText,
-    title: "PDF Atelier",
+    title: "PDF Toolkit",
     description: "Merge, split, compress, rotate, reorder, extract and N-up layouts.",
-    long: "A complete bench of refined PDF instruments. Each operation is performed locally with care for typographic and document integrity.",
-    cta: "Open atelier",
+    long: "A complete bench of refined PDF instruments. Each operation runs locally with care for document integrity.",
+    cta: "Open toolkit",
   },
   {
     to: "/media-compressor",
     icon: FileVideo,
     title: "Media Compressor",
     description: "Reduce image and video weight while preserving quality.",
-    long: "Lossless intentions, lossy precision. Compress media to elegant proportions without surrendering the details that matter.",
+    long: "Compress media to elegant proportions without surrendering the details that matter.",
     cta: "Open compressor",
   },
   {
@@ -164,7 +433,7 @@ const TOOLS = [
     icon: PencilLine,
     title: "HandTextAI",
     description: "Typed text rendered as authentic handwriting. PNG & PDF export.",
-    long: "An offline scribe powered by our Local Realism Engine — pressure, drift, paper grain. Composed entirely in your browser.",
+    long: "An offline scribe with pressure, drift and paper grain. Composed entirely in your browser.",
     cta: "Open HandTextAI",
   },
   {
@@ -172,15 +441,15 @@ const TOOLS = [
     icon: TypeIcon,
     title: "Writing Error Adder",
     description: "Add intentional grammar, spelling and punctuation mistakes to any text.",
-    long: "A precise instrument for educators, testers and writers. Control the frequency of grammar, spelling and punctuation slips to humanise pristine prose.",
+    long: "For educators, testers and writers. Control the frequency of slips to humanise pristine prose.",
     cta: "Open the lab",
   },
   {
     to: "/similarity-checker",
     icon: Search,
     title: "Similarity Checker",
-    description: "Compare text against public web sources using cosine + n-gram matching.",
-    long: "An unofficial web-source similarity checker. Splits your text into sentences, searches the public web for each, and scores matches with cosine similarity and trigram overlap. Not a Turnitin report.",
+    description: "Compare text against public web sources with cosine + n-gram matching.",
+    long: "Splits your text into sentences, searches the public web for each, and scores matches. Not a Turnitin report.",
     cta: "Open checker",
   },
   {
@@ -188,7 +457,7 @@ const TOOLS = [
     icon: Scissors,
     title: "Background Remover",
     description: "Erase image backgrounds automatically and download a transparent PNG.",
-    long: "Upload a JPG, PNG or WEBP and let our background remover isolate the subject. The result is delivered as a clean, transparent PNG ready for design work.",
+    long: "Upload a JPG, PNG or WEBP and isolate the subject. The result is delivered as a clean, transparent PNG.",
     cta: "Open remover",
   },
   {
@@ -196,7 +465,7 @@ const TOOLS = [
     icon: Maximize2,
     title: "AI Image Upscaler",
     description: "Enlarge images 2x, 3x, 4x or 8x with ESRGAN running locally.",
-    long: "An on-device ESRGAN model upscales your photos with crisp detail. Compare before and after, export as PNG, JPG or WebP — nothing ever leaves your browser.",
+    long: "An on-device ESRGAN model upscales photos with crisp detail. Nothing ever leaves your browser.",
     cta: "Open upscaler",
   },
   {
@@ -204,52 +473,157 @@ const TOOLS = [
     icon: Wand2,
     title: "Paraphraser & Humanizer",
     description: "Rewrite, humanize, simplify or polish text with tone & strength controls.",
-    long: "A precise rewrite studio. Paraphrase, humanize, improve clarity, simplify or change tone — all while preserving meaning, citations and your original intent.",
+    long: "A precise rewrite studio. Paraphrase, humanize, improve clarity, simplify or change tone.",
     cta: "Open rewriter",
   },
 ] as const;
 
+const SectionHeader = ({
+  kicker, title, subtitle,
+}: { kicker: string; title: string; subtitle: string }) => (
+  <motion.div
+    initial={{ opacity: 0, y: 20 }}
+    whileInView={{ opacity: 1, y: 0 }}
+    viewport={{ once: true, margin: "-80px" }}
+    transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+    className="text-center max-w-2xl mx-auto"
+  >
+    <span className="text-[10px] uppercase tracking-[0.3em] text-[hsl(var(--accent))] font-semibold">
+      {kicker}
+    </span>
+    <h2 className="mt-3 text-3xl sm:text-5xl font-semibold tracking-tight text-balance">{title}</h2>
+    <p className="mt-3 text-muted-foreground text-balance">{subtitle}</p>
+  </motion.div>
+);
+
+const RevealText = ({ text, delay = 0 }: { text: string; delay?: number }) => (
+  <span className="inline-block overflow-hidden align-bottom">
+    <motion.span
+      initial={{ y: "110%" }}
+      animate={{ y: "0%" }}
+      transition={{ delay: 0.2 + delay, duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+      className="inline-block"
+    >
+      {text}
+    </motion.span>
+  </span>
+);
+
+const FloatingOrb = ({
+  className = "", delay = 0, dark = false,
+}: { className?: string; delay?: number; dark?: boolean }) => (
+  <motion.div
+    aria-hidden
+    initial={{ opacity: 0, scale: 0.6 }}
+    animate={{ opacity: 1, scale: 1 }}
+    transition={{ duration: 1.2, delay }}
+    className={`pointer-events-none rounded-full blur-2xl animate-float ${className}`}
+    style={{
+      background: dark
+        ? "radial-gradient(circle at 30% 30%, hsl(220 30% 25% / 0.6), hsl(220 30% 10% / 0.2) 60%, transparent 70%)"
+        : "radial-gradient(circle at 30% 30%, hsl(38 90% 75% / 0.6), hsl(38 70% 55% / 0.2) 60%, transparent 70%)",
+      animationDelay: `${delay}s`,
+    }}
+  />
+);
+
+const FeatureCard = ({
+  feature, index,
+}: { feature: (typeof FEATURES)[number]; index: number }) => {
+  const Icon = feature.icon;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 24 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.6, delay: index * 0.08, ease: [0.22, 1, 0.36, 1] }}
+      className="relative glass rounded-2xl p-7 hover-lift glow-ring overflow-hidden"
+    >
+      <div
+        className="w-12 h-12 rounded-xl flex items-center justify-center mb-4"
+        style={{ background: "var(--gradient-gold)" }}
+      >
+        <Icon className="w-5 h-5 text-[hsl(220_22%_8%)]" />
+      </div>
+      <h3 className="text-xl font-semibold tracking-tight">{feature.title}</h3>
+      <p className="text-muted-foreground text-sm mt-2 leading-relaxed">{feature.desc}</p>
+    </motion.div>
+  );
+};
+
 const ChoiceCard = ({
-  tool,
-  index,
-  onLearnMore,
+  tool, index, onLearnMore,
 }: {
   tool: (typeof TOOLS)[number];
   index: number;
   onLearnMore: () => void;
 }) => {
   const Icon = tool.icon;
+  const ref = useRef<HTMLDivElement>(null);
+  const rx = useMotionValue(0);
+  const ry = useMotionValue(0);
+  const sRx = useSpring(rx, { stiffness: 200, damping: 18 });
+  const sRy = useSpring(ry, { stiffness: 200, damping: 18 });
+
+  const handleMove = (e: React.MouseEvent) => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width - 0.5;
+    const py = (e.clientY - r.top) / r.height - 0.5;
+    ry.set(px * 10);
+    rx.set(-py * 10);
+  };
+  const reset = () => { rx.set(0); ry.set(0); };
+
   return (
-    <div
-      className="group relative rounded-2xl border bg-card/70 backdrop-blur-sm p-7 hover-lift flex flex-col gap-5 animate-luxury-enter overflow-hidden"
-      style={{ animationDelay: `${0.2 + index * 0.08}s` }}
+    <motion.div
+      ref={ref}
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.6, delay: index * 0.06, ease: [0.22, 1, 0.36, 1] }}
+      onMouseMove={handleMove}
+      onMouseLeave={reset}
+      style={{ rotateX: sRx, rotateY: sRy, transformStyle: "preserve-3d" }}
+      className="group relative rounded-2xl glass p-7 flex flex-col gap-5 overflow-hidden glow-ring hover:shadow-[var(--shadow-luxury)] transition-shadow"
     >
-      <div className="absolute inset-x-0 -top-px h-px bg-gradient-to-r from-transparent via-[hsl(var(--accent)/0.6)] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-      <div
-        className="w-14 h-14 rounded-2xl flex items-center justify-center text-primary-foreground transition-transform duration-500 group-hover:scale-105"
-        style={{ background: "var(--gradient-dark)" }}
+      {/* Top shimmer line on hover */}
+      <div className="absolute inset-x-0 -top-px h-px bg-gradient-to-r from-transparent via-[hsl(var(--accent)/0.7)] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+
+      <motion.div
+        style={{ transform: "translateZ(40px)" }}
+        className="w-14 h-14 rounded-2xl flex items-center justify-center text-primary-foreground shadow-[0_10px_30px_-15px_hsl(220_30%_10%/0.5)] transition-transform duration-500 group-hover:scale-110"
       >
-        <Icon className="w-6 h-6 text-[hsl(var(--accent))]" />
-      </div>
-      <div className="flex-1">
-        <h2 className="font-serif text-2xl tracking-tight">{tool.title}</h2>
+        <div
+          className="w-full h-full rounded-2xl flex items-center justify-center"
+          style={{ background: "var(--gradient-dark)" }}
+        >
+          <Icon className="w-6 h-6 text-[hsl(var(--accent))]" />
+        </div>
+      </motion.div>
+
+      <div className="flex-1" style={{ transform: "translateZ(20px)" }}>
+        <h3 className="text-2xl tracking-tight font-semibold">{tool.title}</h3>
         <p className="text-muted-foreground mt-2 text-sm leading-relaxed">{tool.description}</p>
       </div>
-      <div className="flex items-center justify-between pt-2">
+
+      <div className="flex items-center justify-between pt-2" style={{ transform: "translateZ(20px)" }}>
         <Link
           to={tool.to}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground group-hover:gap-2.5 transition-all"
         >
-          Open <ArrowRight className="w-4 h-4 text-[hsl(var(--accent))]" />
+          Open
+          <ArrowRight className="w-4 h-4 text-[hsl(var(--accent))] transition-transform group-hover:translate-x-1" />
         </Link>
         <button
           onClick={onLearnMore}
-          className="text-xs uppercase tracking-[0.2em] text-muted-foreground hover:text-[hsl(var(--accent))] transition-colors"
+          className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground hover:text-[hsl(var(--accent))] transition-colors"
         >
           Learn more
         </button>
       </div>
-    </div>
+    </motion.div>
   );
 };
 

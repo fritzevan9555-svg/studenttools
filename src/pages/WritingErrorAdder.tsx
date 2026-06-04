@@ -17,7 +17,7 @@ const WritingErrorAdder = () => {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    document.title = "Writing Error Adder — CleanPic";
+    document.title = "Writing Error Adder — StudentTools";
   }, []);
 
   const handleGenerate = () => {
