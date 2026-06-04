@@ -23,6 +23,25 @@ import { cn } from "@/lib/utils";
 // Categories & formats
 // -----------------------------------------------------------------------------
 type Category = "image" | "audio" | "video" | "document";
+type Step = "queued" | "loading-engine" | "reading" | "decoding" | "converting" | "encoding" | "finalizing" | "done";
+
+const STEP_LABEL: Record<Step, string> = {
+  "queued": "Queued",
+  "loading-engine": "Loading engine",
+  "reading": "Reading file",
+  "decoding": "Decoding",
+  "converting": "Converting",
+  "encoding": "Encoding",
+  "finalizing": "Finalizing",
+  "done": "Done",
+};
+
+const STEPS_FOR: Record<Category, Step[]> = {
+  image: ["decoding", "converting", "encoding"],
+  audio: ["loading-engine", "reading", "converting", "finalizing"],
+  video: ["loading-engine", "reading", "converting", "finalizing"],
+  document: ["reading", "encoding"],
+};
 
 const IMAGE_TARGETS = ["png", "jpeg", "webp", "bmp"] as const;
 const AUDIO_TARGETS = ["mp3", "wav", "ogg", "flac", "m4a", "aac"] as const;
@@ -71,26 +90,36 @@ const MAX_BYTES = 200 * 1024 * 1024; // 200 MB
 // -----------------------------------------------------------------------------
 // Image conversion via canvas
 // -----------------------------------------------------------------------------
-async function convertImage(file: File, target: string): Promise<Blob> {
+async function convertImage(
+  file: File,
+  target: string,
+  onProgress: (p: number) => void,
+  onStep: (s: Step) => void,
+): Promise<Blob> {
   const url = URL.createObjectURL(file);
   try {
+    onStep("decoding");
+    onProgress(15);
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const i = new Image();
       i.onload = () => resolve(i);
       i.onerror = () => reject(new Error("Could not decode image"));
       i.src = url;
     });
+    onStep("converting");
+    onProgress(45);
     const canvas = document.createElement("canvas");
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas unavailable");
-    // White background for formats without alpha
     if (target === "jpeg" || target === "bmp") {
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     ctx.drawImage(img, 0, 0);
+    onStep("encoding");
+    onProgress(75);
     const mime = MIME_FOR[target];
     const blob: Blob = await new Promise((resolve, reject) =>
       canvas.toBlob(
@@ -99,6 +128,7 @@ async function convertImage(file: File, target: string): Promise<Blob> {
         target === "jpeg" || target === "webp" ? 0.92 : undefined,
       ),
     );
+    onProgress(100);
     return blob;
   } finally {
     URL.revokeObjectURL(url);
@@ -130,23 +160,22 @@ async function convertMedia(
   file: File,
   target: string,
   onProgress: (p: number) => void,
-  onStage: (s: string) => void,
+  onStep: (s: Step) => void,
 ): Promise<Blob> {
-  onStage("Loading converter engine…");
+  onStep("loading-engine");
   const ffmpeg = await getFFmpeg();
   const { fetchFile } = await import("@ffmpeg/util");
 
   const inputName = `in_${Date.now()}.${file.name.split(".").pop() || "bin"}`;
   const outputName = `out_${Date.now()}.${target}`;
 
-  onStage("Reading file…");
+  onStep("reading");
   await ffmpeg.writeFile(inputName, await fetchFile(file));
 
   ffmpeg.on("progress", ({ progress }: { progress: number }) => {
     if (Number.isFinite(progress)) onProgress(Math.min(100, Math.max(0, Math.round(progress * 100))));
   });
 
-  // Smart default args per target
   const args: string[] = ["-i", inputName];
   if (target === "mp3") args.push("-b:a", "192k");
   if (target === "aac" || target === "m4a") args.push("-b:a", "192k");
@@ -155,10 +184,10 @@ async function convertMedia(
   if (target === "webm") args.push("-c:v", "libvpx", "-b:v", "1M", "-c:a", "libvorbis");
   args.push(outputName);
 
-  onStage("Converting…");
+  onStep("converting");
   await ffmpeg.exec(args);
 
-  onStage("Finalizing…");
+  onStep("finalizing");
   const data = await ffmpeg.readFile(outputName);
   await ffmpeg.deleteFile(inputName).catch(() => {});
   await ffmpeg.deleteFile(outputName).catch(() => {});
@@ -200,13 +229,19 @@ async function htmlToText(html: string): Promise<string> {
   return div.textContent || div.innerText || "";
 }
 
-async function convertDocument(file: File, target: string, onStage: (s: string) => void): Promise<Blob> {
+async function convertDocument(
+  file: File,
+  target: string,
+  onStep: (s: Step) => void,
+  onProgress: (p: number) => void,
+): Promise<Blob> {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   let html = "";
   let text = "";
   let md = "";
 
-  onStage("Reading document…");
+  onStep("reading");
+  onProgress(20);
   if (ext === "pdf") {
     text = await pdfToText(file);
     html = `<pre>${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre>`;
@@ -225,13 +260,13 @@ async function convertDocument(file: File, target: string, onStage: (s: string) 
     text = await htmlToText(html);
     md = text;
   } else {
-    // txt / rtf / unknown — treat as text
     text = await readAsText(file);
     html = `<pre>${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre>`;
     md = text;
   }
 
-  onStage("Encoding…");
+  onStep("encoding");
+  onProgress(80);
   const out =
     target === "html"
       ? `<!doctype html><meta charset="utf-8"><body>${html}</body>`
@@ -251,7 +286,7 @@ interface Job {
   target: string;
   status: "idle" | "running" | "done" | "error";
   progress: number;
-  stage: string;
+  step: Step;
   resultUrl?: string;
   resultName?: string;
   error?: string;
@@ -309,7 +344,7 @@ const FileConverter = () => {
         target: defaultTarget,
         status: "idle",
         progress: 0,
-        stage: "",
+        step: "queued",
       });
     }
     if (next.length) setJobs((j) => [...j, ...next]);
@@ -329,22 +364,17 @@ const FileConverter = () => {
   const runJob = useCallback(async (job: Job) => {
     if (busyId) return;
     setBusyId(job.id);
-    updateJob(job.id, { status: "running", progress: 0, stage: "Starting…", error: undefined });
+    updateJob(job.id, { status: "running", progress: 0, step: "queued", error: undefined });
     try {
       let blob: Blob;
+      const onStep = (s: Step) => updateJob(job.id, { step: s });
+      const onProgress = (p: number) => updateJob(job.id, { progress: p });
       if (job.category === "image") {
-        updateJob(job.id, { stage: "Converting image…", progress: 30 });
-        blob = await convertImage(job.file, job.target);
-        updateJob(job.id, { progress: 95 });
+        blob = await convertImage(job.file, job.target, onProgress, onStep);
       } else if (job.category === "document") {
-        blob = await convertDocument(job.file, job.target, (s) => updateJob(job.id, { stage: s }));
+        blob = await convertDocument(job.file, job.target, onStep, onProgress);
       } else {
-        blob = await convertMedia(
-          job.file,
-          job.target,
-          (p) => updateJob(job.id, { progress: p }),
-          (s) => updateJob(job.id, { stage: s }),
-        );
+        blob = await convertMedia(job.file, job.target, onProgress, onStep);
       }
       const url = URL.createObjectURL(blob);
       const base = job.file.name.replace(/\.[^.]+$/, "");
@@ -352,14 +382,14 @@ const FileConverter = () => {
       updateJob(job.id, {
         status: "done",
         progress: 100,
-        stage: "Done",
+        step: "done",
         resultUrl: url,
         resultName,
       });
       toast({ title: "Converted", description: resultName });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Conversion failed";
-      updateJob(job.id, { status: "error", stage: "", error: msg });
+      updateJob(job.id, { status: "error", step: "queued", error: msg });
       toast({ title: "Failed", description: msg, variant: "destructive" });
     } finally {
       setBusyId(null);
@@ -388,11 +418,20 @@ const FileConverter = () => {
     });
   };
 
-  const stats = useMemo(() => ({
-    total: jobs.length,
-    done: jobs.filter((j) => j.status === "done").length,
-    pending: jobs.filter((j) => j.status === "idle").length,
-  }), [jobs]);
+  const stats = useMemo(() => {
+    const total = jobs.length;
+    const done = jobs.filter((j) => j.status === "done").length;
+    const running = jobs.find((j) => j.status === "running");
+    const runningProgress = running ? running.progress / 100 : 0;
+    const overall = total === 0 ? 0 : Math.round(((done + runningProgress) / total) * 100);
+    return {
+      total,
+      done,
+      pending: jobs.filter((j) => j.status === "idle").length,
+      errors: jobs.filter((j) => j.status === "error").length,
+      overall,
+    };
+  }, [jobs]);
 
   return (
     <div className="min-h-screen relative">
@@ -458,9 +497,17 @@ const FileConverter = () => {
         {jobs.length > 0 && (
           <div className="mt-8 space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-3">
-              <p className="text-sm text-muted-foreground">
-                {stats.done}/{stats.total} converted
-              </p>
+              <div className="space-y-1">
+                <p className="text-sm font-medium">
+                  Queue · {stats.done}/{stats.total} converted
+                  {stats.errors > 0 && (
+                    <span className="text-destructive ml-2">· {stats.errors} failed</span>
+                  )}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {busyId ? "Processing…" : stats.pending > 0 ? `${stats.pending} pending` : "All done"}
+                </p>
+              </div>
               <div className="flex gap-2">
                 <Button
                   variant="outline"
@@ -480,8 +527,19 @@ const FileConverter = () => {
               </div>
             </div>
 
+            {/* Overall queue progress */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                <span>Overall progress</span>
+                <span className="tabular-nums">{stats.overall}%</span>
+              </div>
+              <Progress value={stats.overall} className="h-2" />
+            </div>
+
             {jobs.map((job) => {
               const Icon = CATEGORY_ICON[job.category];
+              const steps = STEPS_FOR[job.category];
+              const activeIdx = steps.indexOf(job.step);
               return (
                 <motion.div
                   key={job.id}
@@ -491,18 +549,56 @@ const FileConverter = () => {
                   className="rounded-xl border border-border bg-card/50 backdrop-blur p-4 flex flex-col sm:flex-row sm:items-center gap-3"
                 >
                   <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
-                      <Icon className="w-5 h-5" />
+                    <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0 relative">
+                      {job.status === "running" ? (
+                        <Loader2 className="w-5 h-5 animate-spin text-[hsl(var(--accent))]" />
+                      ) : job.status === "done" ? (
+                        <CheckCircle2 className="w-5 h-5 text-[hsl(var(--success))]" />
+                      ) : job.status === "error" ? (
+                        <AlertCircle className="w-5 h-5 text-destructive" />
+                      ) : (
+                        <Icon className="w-5 h-5" />
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium truncate text-sm">{job.file.name}</p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-medium truncate text-sm">{job.file.name}</p>
+                        {job.status === "running" && (
+                          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[hsl(var(--accent)/0.15)] text-[hsl(var(--accent))] font-semibold tabular-nums">
+                            {job.progress}%
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         {formatBytes(job.file.size)} · {job.category}
+                        {job.status === "done" && " · ready"}
                       </p>
-                      {(job.status === "running" || job.stage) && (
-                        <div className="mt-2 space-y-1">
+
+                      {(job.status === "running" || job.status === "done") && (
+                        <div className="mt-2 space-y-2">
                           <Progress value={job.progress} className="h-1.5" />
-                          <p className="text-[11px] text-muted-foreground">{job.stage}</p>
+                          {/* Step pills */}
+                          <div className="flex flex-wrap gap-1">
+                            {steps.map((s, idx) => {
+                              const isDone = job.status === "done" || idx < activeIdx;
+                              const isActive = job.status === "running" && idx === activeIdx;
+                              return (
+                                <span
+                                  key={s}
+                                  className={cn(
+                                    "inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border transition-colors",
+                                    isActive && "border-[hsl(var(--accent))] bg-[hsl(var(--accent)/0.12)] text-[hsl(var(--accent))]",
+                                    isDone && !isActive && "border-transparent bg-[hsl(var(--success)/0.12)] text-[hsl(var(--success))]",
+                                    !isActive && !isDone && "border-border text-muted-foreground",
+                                  )}
+                                >
+                                  {isActive && <Loader2 className="w-2.5 h-2.5 animate-spin" />}
+                                  {isDone && !isActive && <CheckCircle2 className="w-2.5 h-2.5" />}
+                                  {STEP_LABEL[s]}
+                                </span>
+                              );
+                            })}
+                          </div>
                         </div>
                       )}
                       {job.error && (
@@ -512,6 +608,7 @@ const FileConverter = () => {
                       )}
                     </div>
                   </div>
+
 
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground">to</span>
