@@ -90,7 +90,13 @@ const loadImage = (url: string) =>
 // UpscalerJS allocates the full output texture PLUS per-patch padding,
 // so we need real headroom under the GPU's hard limit. 0.75 is conservative
 // enough to leave room for those intermediate buffers.
-const TEXTURE_SAFETY = 0.75;
+// Safari / Apple GPUs are stricter and often fail well before the
+// reported MAX_TEXTURE_SIZE, so we tighten the margin there.
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+const isSafari =
+  typeof navigator !== "undefined" &&
+  /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
+const TEXTURE_SAFETY = isSafari ? 0.5 : isMac ? 0.6 : 0.75;
 const PATCH_SIZE = 64;
 
 // Detect WebGL max texture size so we can downscale oversized inputs
@@ -102,7 +108,9 @@ const getMaxTextureSize = (): number => {
       (canvas.getContext("webgl2") as WebGL2RenderingContext | null) ||
       (canvas.getContext("webgl") as WebGLRenderingContext | null);
     if (!gl) return 4096;
-    return (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) || 4096;
+    const reported = (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) || 4096;
+    // Safari often reports 16384 but allocates fail well below that.
+    return isSafari ? Math.min(reported, 8192) : reported;
   } catch {
     return 4096;
   }
@@ -301,6 +309,14 @@ const ImageUpscaler = () => {
         import("@tensorflow/tfjs"),
       ]);
       await tf.ready();
+      // Mac/Safari friendly TF.js flags — Apple GPUs are buggy with f16
+      // textures and packed ops, leading to "Requested texture size > WebGL
+      // maximum" or black output. Disable both before selecting the backend.
+      if (isMac || isSafari) {
+        try { tf.env().set("WEBGL_FORCE_F16_TEXTURES", false); } catch { /* noop */ }
+        try { tf.env().set("WEBGL_PACK", false); } catch { /* noop */ }
+        try { tf.env().set("WEBGL_RENDER_FLOAT32_ENABLED", true); } catch { /* noop */ }
+      }
       // Prefer WebGL when available, fall back to CPU
       try { await tf.setBackend("webgl"); } catch { await tf.setBackend("cpu"); }
 
@@ -327,16 +343,34 @@ const ImageUpscaler = () => {
       }
 
       // 4) Run — use upscale() which is the supported public API in v1.
+      //    On Mac/Safari, WebGL can still die mid-run with a texture error.
+      //    Catch that, switch TF.js to CPU, and retry once.
       setStage("Enhancing image…");
-      const result = (await (upscaler as unknown as {
-        upscale: (img: HTMLImageElement, opts: unknown) => Promise<string>;
-      }).upscale(img, {
-        output: "base64",
-        progress: (rate: number) => {
-          if (cancelRef.current.aborted) return;
-          setProgress(Math.round(rate * 100));
-        },
-      })) as string;
+      const runUpscale = () =>
+        (upscaler as unknown as {
+          upscale: (img: HTMLImageElement, opts: unknown) => Promise<string>;
+        }).upscale(img, {
+          output: "base64",
+          progress: (rate: number) => {
+            if (cancelRef.current.aborted) return;
+            setProgress(Math.round(rate * 100));
+          },
+        });
+
+      let result: string;
+      try {
+        result = await runUpscale();
+      } catch (innerErr) {
+        const innerMsg = innerErr instanceof Error ? innerErr.message : String(innerErr);
+        if (isTextureError(innerMsg) && tf.getBackend() === "webgl") {
+          setStage("GPU limit hit — retrying on CPU (slower)…");
+          setProgress(0);
+          try { await tf.setBackend("cpu"); await tf.ready(); } catch { /* noop */ }
+          result = await runUpscale();
+        } else {
+          throw innerErr;
+        }
+      }
 
       if (cancelRef.current.aborted) throw new Error("Cancelled");
 
