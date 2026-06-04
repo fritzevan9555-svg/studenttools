@@ -14,6 +14,7 @@ import SimilarityChecker from "./pages/SimilarityChecker.tsx";
 import BackgroundRemover from "./pages/BackgroundRemover.tsx";
 import ImageUpscaler from "./pages/ImageUpscaler.tsx";
 import ParaphraserHumanizer from "./pages/ParaphraserHumanizer.tsx";
+import FileConverter from "./pages/FileConverter.tsx";
 
 const queryClient = new QueryClient();
 
@@ -36,6 +37,7 @@ const App = () => (
           <Route path="/background-remover" element={<BackgroundRemover />} />
           <Route path="/image-upscaler" element={<ImageUpscaler />} />
           <Route path="/tools/paraphraser-humanizer" element={<ParaphraserHumanizer />} />
+          <Route path="/file-converter" element={<FileConverter />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

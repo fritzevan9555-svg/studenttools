@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { motion, useMotionValue, useSpring, useTransform, useScroll } from "framer-motion";
 import {
   ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine,
-  Sparkles, TypeIcon, Search, Scissors, Maximize2, Wand2, GraduationCap, Menu, X,
+  Sparkles, TypeIcon, Search, Scissors, Maximize2, Wand2, GraduationCap, Menu, X, Repeat,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -475,6 +475,14 @@ const TOOLS = [
     description: "Rewrite, humanize, simplify or polish text with tone & strength controls.",
     long: "A precise rewrite studio. Paraphrase, humanize, improve clarity, simplify or change tone.",
     cta: "Open rewriter",
+  },
+  {
+    to: "/file-converter",
+    icon: Repeat,
+    title: "Universal File Converter",
+    description: "Convert images, audio, video and documents — all in your browser.",
+    long: "Inspired by VERT. Convert between JPG/PNG/WebP, MP3/WAV/FLAC, MP4/WebM/GIF, PDF/DOCX/MD/HTML — entirely on-device.",
+    cta: "Open converter",
   },
 ] as const;
 

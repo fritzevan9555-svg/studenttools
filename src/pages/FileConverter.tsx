@@ -1,0 +1,604 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { motion } from "framer-motion";
+import {
+  ArrowLeft, Upload, Download, X, Loader2, FileIcon, ImageIcon,
+  Music, Video, FileText, Sparkles, CheckCircle2, AlertCircle,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Progress } from "@/components/ui/progress";
+import { toast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+
+/**
+ * Universal File Converter — inspired by VERT (github.com/VERT-sh/VERT).
+ * Runs entirely in the browser:
+ *   • Images       → canvas (JPG, PNG, WebP, BMP)
+ *   • Audio/Video  → ffmpeg.wasm (MP3/WAV/OGG/FLAC/M4A · MP4/WebM/MOV/GIF) — lazy-loaded
+ *   • Documents    → mammoth (DOCX) + pdfjs (PDF) + marked (MD) → TXT/HTML/MD
+ */
+
+// -----------------------------------------------------------------------------
+// Categories & formats
+// -----------------------------------------------------------------------------
+type Category = "image" | "audio" | "video" | "document";
+
+const IMAGE_TARGETS = ["png", "jpeg", "webp", "bmp"] as const;
+const AUDIO_TARGETS = ["mp3", "wav", "ogg", "flac", "m4a", "aac"] as const;
+const VIDEO_TARGETS = ["mp4", "webm", "mov", "gif"] as const;
+const DOC_TARGETS = ["txt", "html", "md"] as const;
+
+const TARGETS: Record<Category, readonly string[]> = {
+  image: IMAGE_TARGETS,
+  audio: AUDIO_TARGETS,
+  video: VIDEO_TARGETS,
+  document: DOC_TARGETS,
+};
+
+const CATEGORY_ICON: Record<Category, typeof ImageIcon> = {
+  image: ImageIcon,
+  audio: Music,
+  video: Video,
+  document: FileText,
+};
+
+const categorize = (file: File): Category | null => {
+  const mime = file.type.toLowerCase();
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (mime.startsWith("image/") || ["png", "jpg", "jpeg", "webp", "bmp", "gif", "avif"].includes(ext)) return "image";
+  if (mime.startsWith("audio/") || ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"].includes(ext)) return "audio";
+  if (mime.startsWith("video/") || ["mp4", "webm", "mov", "mkv", "avi"].includes(ext)) return "video";
+  if (
+    mime.includes("pdf") ||
+    mime.includes("word") ||
+    mime.includes("document") ||
+    ["pdf", "docx", "doc", "txt", "md", "markdown", "html", "htm", "rtf"].includes(ext)
+  )
+    return "document";
+  return null;
+};
+
+const MIME_FOR: Record<string, string> = {
+  png: "image/png", jpeg: "image/jpeg", jpg: "image/jpeg", webp: "image/webp", bmp: "image/bmp",
+  mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", flac: "audio/flac", m4a: "audio/mp4", aac: "audio/aac",
+  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", gif: "image/gif",
+  txt: "text/plain", html: "text/html", md: "text/markdown",
+};
+
+const MAX_BYTES = 200 * 1024 * 1024; // 200 MB
+
+// -----------------------------------------------------------------------------
+// Image conversion via canvas
+// -----------------------------------------------------------------------------
+async function convertImage(file: File, target: string): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("Could not decode image"));
+      i.src = url;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    // White background for formats without alpha
+    if (target === "jpeg" || target === "bmp") {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.drawImage(img, 0, 0);
+    const mime = MIME_FOR[target];
+    const blob: Blob = await new Promise((resolve, reject) =>
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error(`Encode to ${target} failed`))),
+        mime,
+        target === "jpeg" || target === "webp" ? 0.92 : undefined,
+      ),
+    );
+    return blob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// FFmpeg lazy loader for audio/video
+// -----------------------------------------------------------------------------
+let ffmpegInstance: unknown = null;
+async function getFFmpeg(onLog?: (msg: string) => void) {
+  if (ffmpegInstance) return ffmpegInstance as { exec: (a: string[]) => Promise<number>; writeFile: (n: string, d: Uint8Array) => Promise<void>; readFile: (n: string) => Promise<Uint8Array>; deleteFile: (n: string) => Promise<void>; on: (e: string, cb: (x: { message?: string; progress?: number }) => void) => void };
+  const [{ FFmpeg }, { toBlobURL }] = await Promise.all([
+    import("@ffmpeg/ffmpeg"),
+    import("@ffmpeg/util"),
+  ]);
+  const ffmpeg = new FFmpeg();
+  ffmpeg.on("log", ({ message }) => onLog?.(message));
+  const base = "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd";
+  await ffmpeg.load({
+    coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
+    wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
+  });
+  ffmpegInstance = ffmpeg;
+  return ffmpeg as never;
+}
+
+async function convertMedia(
+  file: File,
+  target: string,
+  onProgress: (p: number) => void,
+  onStage: (s: string) => void,
+): Promise<Blob> {
+  onStage("Loading converter engine…");
+  const ffmpeg = await getFFmpeg();
+  const { fetchFile } = await import("@ffmpeg/util");
+
+  const inputName = `in_${Date.now()}.${file.name.split(".").pop() || "bin"}`;
+  const outputName = `out_${Date.now()}.${target}`;
+
+  onStage("Reading file…");
+  await ffmpeg.writeFile(inputName, await fetchFile(file));
+
+  ffmpeg.on("progress", ({ progress }: { progress: number }) => {
+    if (Number.isFinite(progress)) onProgress(Math.min(100, Math.max(0, Math.round(progress * 100))));
+  });
+
+  // Smart default args per target
+  const args: string[] = ["-i", inputName];
+  if (target === "mp3") args.push("-b:a", "192k");
+  if (target === "aac" || target === "m4a") args.push("-b:a", "192k");
+  if (target === "gif") args.push("-vf", "fps=15,scale=480:-1:flags=lanczos");
+  if (target === "mp4") args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-c:a", "aac");
+  if (target === "webm") args.push("-c:v", "libvpx", "-b:v", "1M", "-c:a", "libvorbis");
+  args.push(outputName);
+
+  onStage("Converting…");
+  await ffmpeg.exec(args);
+
+  onStage("Finalizing…");
+  const data = await ffmpeg.readFile(outputName);
+  await ffmpeg.deleteFile(inputName).catch(() => {});
+  await ffmpeg.deleteFile(outputName).catch(() => {});
+  return new Blob([data as BlobPart], { type: MIME_FOR[target] || "application/octet-stream" });
+}
+
+// -----------------------------------------------------------------------------
+// Document conversion
+// -----------------------------------------------------------------------------
+async function readAsText(file: File): Promise<string> {
+  return await file.text();
+}
+
+async function pdfToText(file: File): Promise<string> {
+  const pdfjs = await import("pdfjs-dist");
+  const workerMod = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")) as { default: string };
+  (pdfjs as unknown as { GlobalWorkerOptions: { workerSrc: string } }).GlobalWorkerOptions.workerSrc = workerMod.default;
+  const buf = await file.arrayBuffer();
+  const doc = await pdfjs.getDocument({ data: buf }).promise;
+  let out = "";
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    out += content.items.map((it: unknown) => (it as { str: string }).str).join(" ") + "\n\n";
+  }
+  return out.trim();
+}
+
+async function docxToHtml(file: File): Promise<string> {
+  const mammoth = await import("mammoth");
+  const arrayBuffer = await file.arrayBuffer();
+  const res = await mammoth.convertToHtml({ arrayBuffer });
+  return res.value;
+}
+
+async function htmlToText(html: string): Promise<string> {
+  const div = document.createElement("div");
+  div.innerHTML = html;
+  return div.textContent || div.innerText || "";
+}
+
+async function convertDocument(file: File, target: string, onStage: (s: string) => void): Promise<Blob> {
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  let html = "";
+  let text = "";
+  let md = "";
+
+  onStage("Reading document…");
+  if (ext === "pdf") {
+    text = await pdfToText(file);
+    html = `<pre>${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre>`;
+    md = text;
+  } else if (ext === "docx") {
+    html = await docxToHtml(file);
+    text = await htmlToText(html);
+    md = text;
+  } else if (ext === "md" || ext === "markdown") {
+    md = await readAsText(file);
+    const { marked } = await import("marked");
+    html = await marked.parse(md);
+    text = await htmlToText(html);
+  } else if (ext === "html" || ext === "htm") {
+    html = await readAsText(file);
+    text = await htmlToText(html);
+    md = text;
+  } else {
+    // txt / rtf / unknown — treat as text
+    text = await readAsText(file);
+    html = `<pre>${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre>`;
+    md = text;
+  }
+
+  onStage("Encoding…");
+  const out =
+    target === "html"
+      ? `<!doctype html><meta charset="utf-8"><body>${html}</body>`
+      : target === "md"
+        ? md
+        : text;
+  return new Blob([out], { type: MIME_FOR[target] || "text/plain" });
+}
+
+// -----------------------------------------------------------------------------
+// Component
+// -----------------------------------------------------------------------------
+interface Job {
+  id: string;
+  file: File;
+  category: Category;
+  target: string;
+  status: "idle" | "running" | "done" | "error";
+  progress: number;
+  stage: string;
+  resultUrl?: string;
+  resultName?: string;
+  error?: string;
+}
+
+const formatBytes = (n: number) => {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+};
+
+const newId = () => Math.random().toString(36).slice(2, 10);
+
+const FileConverter = () => {
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [dragOver, setDragOver] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // SEO
+  useEffect(() => {
+    document.title = "Universal File Converter — Images, Audio, Video & Documents";
+    const meta =
+      document.querySelector('meta[name="description"]') ||
+      document.head.appendChild(Object.assign(document.createElement("meta"), { name: "description" }));
+    meta.setAttribute(
+      "content",
+      "Convert images, audio, video and documents directly in your browser. No upload, no server, no API keys. Inspired by VERT.",
+    );
+  }, []);
+
+  const addFiles = useCallback((files: FileList | File[] | null) => {
+    if (!files) return;
+    const arr = Array.from(files).slice(0, 20);
+    const next: Job[] = [];
+    for (const f of arr) {
+      if (f.size > MAX_BYTES) {
+        toast({ title: "Too large", description: `${f.name} exceeds 200 MB.`, variant: "destructive" });
+        continue;
+      }
+      const cat = categorize(f);
+      if (!cat) {
+        toast({ title: "Unsupported", description: f.name, variant: "destructive" });
+        continue;
+      }
+      const defaultTarget =
+        cat === "image" ? "png" :
+        cat === "audio" ? "mp3" :
+        cat === "video" ? "mp4" :
+        "txt";
+      next.push({
+        id: newId(),
+        file: f,
+        category: cat,
+        target: defaultTarget,
+        status: "idle",
+        progress: 0,
+        stage: "",
+      });
+    }
+    if (next.length) setJobs((j) => [...j, ...next]);
+  }, []);
+
+  const updateJob = (id: string, patch: Partial<Job>) =>
+    setJobs((js) => js.map((j) => (j.id === id ? { ...j, ...patch } : j)));
+
+  const removeJob = (id: string) => {
+    setJobs((js) => {
+      const target = js.find((j) => j.id === id);
+      if (target?.resultUrl?.startsWith("blob:")) URL.revokeObjectURL(target.resultUrl);
+      return js.filter((j) => j.id !== id);
+    });
+  };
+
+  const runJob = useCallback(async (job: Job) => {
+    if (busyId) return;
+    setBusyId(job.id);
+    updateJob(job.id, { status: "running", progress: 0, stage: "Starting…", error: undefined });
+    try {
+      let blob: Blob;
+      if (job.category === "image") {
+        updateJob(job.id, { stage: "Converting image…", progress: 30 });
+        blob = await convertImage(job.file, job.target);
+        updateJob(job.id, { progress: 95 });
+      } else if (job.category === "document") {
+        blob = await convertDocument(job.file, job.target, (s) => updateJob(job.id, { stage: s }));
+      } else {
+        blob = await convertMedia(
+          job.file,
+          job.target,
+          (p) => updateJob(job.id, { progress: p }),
+          (s) => updateJob(job.id, { stage: s }),
+        );
+      }
+      const url = URL.createObjectURL(blob);
+      const base = job.file.name.replace(/\.[^.]+$/, "");
+      const resultName = `${base}.${job.target}`;
+      updateJob(job.id, {
+        status: "done",
+        progress: 100,
+        stage: "Done",
+        resultUrl: url,
+        resultName,
+      });
+      toast({ title: "Converted", description: resultName });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Conversion failed";
+      updateJob(job.id, { status: "error", stage: "", error: msg });
+      toast({ title: "Failed", description: msg, variant: "destructive" });
+    } finally {
+      setBusyId(null);
+    }
+  }, [busyId]);
+
+  const runAll = useCallback(async () => {
+    for (const j of jobs) {
+      if (j.status === "idle") {
+        // eslint-disable-next-line no-await-in-loop
+        await runJob(j);
+      }
+    }
+  }, [jobs, runJob]);
+
+  const downloadAll = () => {
+    jobs.forEach((j) => {
+      if (j.resultUrl) {
+        const a = document.createElement("a");
+        a.href = j.resultUrl;
+        a.download = j.resultName || "converted";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+    });
+  };
+
+  const stats = useMemo(() => ({
+    total: jobs.length,
+    done: jobs.filter((j) => j.status === "done").length,
+    pending: jobs.filter((j) => j.status === "idle").length,
+  }), [jobs]);
+
+  return (
+    <div className="min-h-screen relative">
+      <div
+        className="pointer-events-none absolute inset-x-0 -top-40 h-[500px] opacity-60"
+        style={{ background: "radial-gradient(ellipse at center, hsl(var(--primary) / 0.15), transparent 60%)" }}
+      />
+
+      <header className="container max-w-5xl pt-6 sm:pt-8 pb-4 flex items-center justify-between gap-3">
+        <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
+          <ArrowLeft className="w-4 h-4" /> Back
+        </Link>
+        <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">File Converter</span>
+      </header>
+
+      <main className="container max-w-5xl pb-24 relative">
+        <motion.section
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="text-center space-y-3 pt-8 sm:pt-12 mb-10"
+        >
+          <span className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-[hsl(var(--accent))] font-semibold">
+            <Sparkles className="w-3.5 h-3.5" /> Inspired by VERT
+          </span>
+          <h1 className="text-4xl sm:text-6xl font-semibold tracking-tight text-balance">
+            Universal File Converter
+          </h1>
+          <p className="text-muted-foreground max-w-xl mx-auto text-balance">
+            Convert images, audio, video and documents — all on your device. Nothing ever uploads.
+          </p>
+        </motion.section>
+
+        {/* Dropzone */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.1 }}
+          className={cn(
+            "rounded-2xl border-2 border-dashed transition-all p-8 sm:p-12 text-center cursor-pointer glass",
+            dragOver ? "border-[hsl(var(--accent))] bg-[hsl(var(--accent)/0.05)]" : "border-border hover:border-foreground/30",
+          )}
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files); }}
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => addFiles(e.target.files)}
+          />
+          <Upload className="w-10 h-10 mx-auto mb-3 text-muted-foreground" />
+          <p className="font-medium">Drop files here or click to browse</p>
+          <p className="text-xs text-muted-foreground mt-1">
+            Images · Audio · Video · Documents · up to 200 MB each
+          </p>
+        </motion.div>
+
+        {/* Jobs */}
+        {jobs.length > 0 && (
+          <div className="mt-8 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <p className="text-sm text-muted-foreground">
+                {stats.done}/{stats.total} converted
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!!busyId || stats.pending === 0}
+                  onClick={runAll}
+                >
+                  Convert all
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={stats.done === 0}
+                  onClick={downloadAll}
+                >
+                  <Download className="w-4 h-4 mr-1" /> Download all
+                </Button>
+              </div>
+            </div>
+
+            {jobs.map((job) => {
+              const Icon = CATEGORY_ICON[job.category];
+              return (
+                <motion.div
+                  key={job.id}
+                  layout
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="rounded-xl border border-border bg-card/50 backdrop-blur p-4 flex flex-col sm:flex-row sm:items-center gap-3"
+                >
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium truncate text-sm">{job.file.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatBytes(job.file.size)} · {job.category}
+                      </p>
+                      {(job.status === "running" || job.stage) && (
+                        <div className="mt-2 space-y-1">
+                          <Progress value={job.progress} className="h-1.5" />
+                          <p className="text-[11px] text-muted-foreground">{job.stage}</p>
+                        </div>
+                      )}
+                      {job.error && (
+                        <p className="text-[11px] text-destructive mt-1 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3" /> {job.error}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground">to</span>
+                    <Select
+                      value={job.target}
+                      onValueChange={(v) => updateJob(job.id, { target: v })}
+                      disabled={job.status === "running"}
+                    >
+                      <SelectTrigger className="w-[110px] h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TARGETS[job.category].map((t) => (
+                          <SelectItem key={t} value={t}>{t.toUpperCase()}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    {job.status === "done" && job.resultUrl ? (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          const a = document.createElement("a");
+                          a.href = job.resultUrl!;
+                          a.download = job.resultName!;
+                          document.body.appendChild(a);
+                          a.click();
+                          a.remove();
+                        }}
+                      >
+                        <Download className="w-4 h-4 mr-1" /> Save
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={!!busyId || job.status === "running"}
+                        onClick={() => runJob(job)}
+                      >
+                        {job.status === "running" ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : job.status === "error" ? (
+                          "Retry"
+                        ) : (
+                          "Convert"
+                        )}
+                      </Button>
+                    )}
+
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => removeJob(job.id)}
+                      disabled={job.status === "running"}
+                      aria-label="Remove"
+                    >
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Notes */}
+        <div className="mt-12 grid sm:grid-cols-2 gap-4 text-sm">
+          <div className="rounded-xl border border-border p-4">
+            <h3 className="font-medium flex items-center gap-2 mb-1">
+              <CheckCircle2 className="w-4 h-4 text-[hsl(var(--accent))]" /> 100% private
+            </h3>
+            <p className="text-muted-foreground text-xs">
+              Files never leave your device. All conversion happens locally in your browser.
+            </p>
+          </div>
+          <div className="rounded-xl border border-border p-4">
+            <h3 className="font-medium flex items-center gap-2 mb-1">
+              <FileIcon className="w-4 h-4 text-[hsl(var(--accent))]" /> Heads-up
+            </h3>
+            <p className="text-muted-foreground text-xs">
+              Audio and video use FFmpeg WebAssembly (~30 MB), downloaded once on first use.
+              Big videos may be slow on mobile.
+            </p>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default FileConverter;
