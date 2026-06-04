@@ -364,22 +364,17 @@ const FileConverter = () => {
   const runJob = useCallback(async (job: Job) => {
     if (busyId) return;
     setBusyId(job.id);
-    updateJob(job.id, { status: "running", progress: 0, stage: "Starting…", error: undefined });
+    updateJob(job.id, { status: "running", progress: 0, step: "queued", error: undefined });
     try {
       let blob: Blob;
+      const onStep = (s: Step) => updateJob(job.id, { step: s });
+      const onProgress = (p: number) => updateJob(job.id, { progress: p });
       if (job.category === "image") {
-        updateJob(job.id, { stage: "Converting image…", progress: 30 });
-        blob = await convertImage(job.file, job.target);
-        updateJob(job.id, { progress: 95 });
+        blob = await convertImage(job.file, job.target, onProgress, onStep);
       } else if (job.category === "document") {
-        blob = await convertDocument(job.file, job.target, (s) => updateJob(job.id, { stage: s }));
+        blob = await convertDocument(job.file, job.target, onStep, onProgress);
       } else {
-        blob = await convertMedia(
-          job.file,
-          job.target,
-          (p) => updateJob(job.id, { progress: p }),
-          (s) => updateJob(job.id, { stage: s }),
-        );
+        blob = await convertMedia(job.file, job.target, onProgress, onStep);
       }
       const url = URL.createObjectURL(blob);
       const base = job.file.name.replace(/\.[^.]+$/, "");
@@ -387,14 +382,14 @@ const FileConverter = () => {
       updateJob(job.id, {
         status: "done",
         progress: 100,
-        stage: "Done",
+        step: "done",
         resultUrl: url,
         resultName,
       });
       toast({ title: "Converted", description: resultName });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Conversion failed";
-      updateJob(job.id, { status: "error", stage: "", error: msg });
+      updateJob(job.id, { status: "error", step: "queued", error: msg });
       toast({ title: "Failed", description: msg, variant: "destructive" });
     } finally {
       setBusyId(null);
