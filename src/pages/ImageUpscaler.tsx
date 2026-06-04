@@ -87,8 +87,14 @@ const loadImage = (url: string) =>
     img.src = url;
   });
 
+// UpscalerJS allocates the full output texture PLUS per-patch padding,
+// so we need real headroom under the GPU's hard limit. 0.75 is conservative
+// enough to leave room for those intermediate buffers.
+const TEXTURE_SAFETY = 0.75;
+const PATCH_SIZE = 64;
+
 // Detect WebGL max texture size so we can downscale oversized inputs
-// before they overflow the typed-array allocation ("Invalid array length").
+// before they overflow ("Requested texture size > WebGL maximum").
 const getMaxTextureSize = (): number => {
   try {
     const canvas = document.createElement("canvas");
@@ -100,6 +106,42 @@ const getMaxTextureSize = (): number => {
   } catch {
     return 4096;
   }
+};
+
+// Round DOWN to the nearest multiple of PATCH_SIZE so UpscalerJS tiling
+// never overshoots a fractional patch at the edge.
+const snapDown = (v: number) => Math.max(PATCH_SIZE, Math.floor(v / PATCH_SIZE) * PATCH_SIZE);
+
+interface ResizePlan {
+  willResize: boolean;
+  inputW: number;
+  inputH: number;
+  outputW: number;
+  outputH: number;
+}
+
+const planResize = (
+  origW: number,
+  origH: number,
+  scale: number,
+  maxTexture: number,
+): ResizePlan => {
+  const cap = maxTexture * TEXTURE_SAFETY;
+  const outW = origW * scale;
+  const outH = origH * scale;
+  if (outW <= cap && outH <= cap) {
+    return { willResize: false, inputW: origW, inputH: origH, outputW: outW, outputH: outH };
+  }
+  const factor = Math.min(cap / outW, cap / outH);
+  const targetW = snapDown(origW * factor);
+  const targetH = snapDown(origH * factor);
+  return {
+    willResize: true,
+    inputW: targetW,
+    inputH: targetH,
+    outputW: targetW * scale,
+    outputH: targetH * scale,
+  };
 };
 
 const resizeImage = (img: HTMLImageElement, w: number, h: number) =>
@@ -116,6 +158,16 @@ const resizeImage = (img: HTMLImageElement, w: number, h: number) =>
     out.onerror = () => reject(new Error("Resize failed"));
     out.src = canvas.toDataURL("image/png");
   });
+
+const isTextureError = (msg: string) => {
+  const s = msg.toLowerCase();
+  return (
+    s.includes("texture size") ||
+    s.includes("webgl maximum") ||
+    s.includes("invalid array length") ||
+    s.includes("max_texture_size")
+  );
+};
 
 const ImageUpscaler = () => {
   const [file, setFile] = useState<File | null>(null);
