@@ -232,7 +232,7 @@ const ImageUpscaler = () => {
       <main className="container max-w-5xl pb-24 relative">
         <section className="text-center space-y-3 pt-8 sm:pt-12 mb-10">
           <span className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.3em] text-primary font-medium">
-            <Sparkles className="w-3 h-3" /> Powered by Lovable AI
+            <Sparkles className="w-3 h-3" /> Powered by Real-ESRGAN
           </span>
           <h1 className="text-3xl sm:text-5xl font-medium tracking-tight">
             Upscale & enhance images with AI
