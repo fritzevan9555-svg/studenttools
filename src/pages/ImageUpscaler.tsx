@@ -309,6 +309,14 @@ const ImageUpscaler = () => {
         import("@tensorflow/tfjs"),
       ]);
       await tf.ready();
+      // Mac/Safari friendly TF.js flags — Apple GPUs are buggy with f16
+      // textures and packed ops, leading to "Requested texture size > WebGL
+      // maximum" or black output. Disable both before selecting the backend.
+      if (isMac || isSafari) {
+        try { tf.env().set("WEBGL_FORCE_F16_TEXTURES", false); } catch { /* noop */ }
+        try { tf.env().set("WEBGL_PACK", false); } catch { /* noop */ }
+        try { tf.env().set("WEBGL_RENDER_FLOAT32_ENABLED", true); } catch { /* noop */ }
+      }
       // Prefer WebGL when available, fall back to CPU
       try { await tf.setBackend("webgl"); } catch { await tf.setBackend("cpu"); }
 
