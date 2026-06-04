@@ -182,11 +182,36 @@ const ImageUpscaler = () => {
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [maxTexture, setMaxTexture] = useState(4096);
   const inputRef = useRef<HTMLInputElement>(null);
   const upscalerRef = useRef<{ dispose?: () => Promise<void> } | null>(null);
   const cancelRef = useRef<{ aborted: boolean }>({ aborted: false });
 
+  // Cache the GPU's max texture size once.
+  useEffect(() => { setMaxTexture(getMaxTextureSize()); }, []);
+
   const selectedModel = useMemo(() => MODELS.find((m) => m.id === modelId)!, [modelId]);
+
+  // Largest scale that fits without any source downscale.
+  const maxNativeScale = useMemo(() => {
+    if (!originalSize) return Infinity;
+    const longest = Math.max(originalSize.w, originalSize.h);
+    return Math.max(1, Math.floor((maxTexture * TEXTURE_SAFETY) / longest));
+  }, [originalSize, maxTexture]);
+
+  // Resize plan for the *currently selected* model + image.
+  const resizePlan = useMemo(() => {
+    if (!originalSize) return null;
+    return planResize(originalSize.w, originalSize.h, selectedModel.scale, maxTexture);
+  }, [originalSize, selectedModel.scale, maxTexture]);
+
+  // Fallback scale suggestion when an attempt blows the texture limit.
+  const suggestedFallback = useMemo(() => {
+    if (!originalSize) return null;
+    const fits = MODELS.filter((m) => m.scale <= maxNativeScale && m.group === "Upscaling");
+    if (!fits.length) return null;
+    return fits.reduce((a, b) => (b.scale > a.scale ? b : a));
+  }, [originalSize, maxNativeScale]);
 
   // SEO
   useEffect(() => {
