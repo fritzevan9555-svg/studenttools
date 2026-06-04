@@ -16,7 +16,7 @@ const items = [
   },
   {
     q: "Are my images uploaded to a server?",
-    a: "No. CleanPic processes everything locally in your browser using the HTML canvas. Your image never leaves your device.",
+    a: "No. StudentTools processes everything locally in your browser using the HTML canvas. Your image never leaves your device.",
   },
   {
     q: "Which formats are supported?",
@@ -24,7 +24,7 @@ const items = [
   },
   {
     q: "Should I verify sensitive images?",
-    a: "Yes. For highly sensitive material, we recommend inspecting the cleaned file with a dedicated EXIF viewer before sharing. CleanPic re-encodes pixels through a canvas, which removes embedded metadata, but you should always verify when stakes are high.",
+    a: "Yes. For highly sensitive material, we recommend inspecting the cleaned file with a dedicated EXIF viewer before sharing. StudentTools re-encodes pixels through a canvas, which removes embedded metadata, but you should always verify when stakes are high.",
   },
 ];
 

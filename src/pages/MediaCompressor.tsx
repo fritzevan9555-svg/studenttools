@@ -10,7 +10,7 @@ const MediaCompressor = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    document.title = "Video & Picture Compressor — CleanPic";
+    document.title = "Video & Picture Compressor — StudentTools";
     const meta =
       document.querySelector('meta[name="description"]') ||
       document.head.appendChild(

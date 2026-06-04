@@ -4,14 +4,14 @@ import { ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLi
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
-const WELCOME_KEY = "cleanpic_welcomed_v1";
+const WELCOME_KEY = "studenttools_welcomed_v1";
 
 const Home = () => {
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [learnMore, setLearnMore] = useState<null | (typeof TOOLS)[number]>(null);
 
   useEffect(() => {
-    document.title = "CleanPic — Privacy tools for images & PDFs";
+    document.title = "StudentTools — Privacy tools for images & PDFs";
     const meta =
       document.querySelector('meta[name="description"]') ||
       document.head.appendChild(Object.assign(document.createElement("meta"), { name: "description" }));
@@ -40,8 +40,8 @@ const Home = () => {
             <ShieldCheck className="w-5 h-5 text-[hsl(var(--accent))]" />
           </div>
           <div className="flex flex-col leading-tight">
-            <span className="font-serif text-xl tracking-tight">CleanPic</span>
-            <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Private · Maison</span>
+            <span className="font-serif text-xl tracking-tight">StudentTools</span>
+            <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Tools for students</span>
           </div>
         </div>
         <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground glass rounded-full px-4 py-2">
@@ -81,7 +81,7 @@ const Home = () => {
 
         <footer className="text-center text-xs text-muted-foreground pt-16 mt-20">
           <div className="luxury-divider max-w-md mx-auto mb-6" />
-          <p className="tracking-[0.2em] uppercase">CleanPic Maison · Crafted for discretion</p>
+          <p className="tracking-[0.2em] uppercase">StudentTools · Free tools for students</p>
         </footer>
       </main>
 
@@ -92,7 +92,7 @@ const Home = () => {
             <div className="w-12 h-12 rounded-full mx-auto mb-2 flex items-center justify-center" style={{ background: "var(--gradient-gold)" }}>
               <Sparkles className="w-5 h-5 text-[hsl(0_0%_8%)]" />
             </div>
-            <DialogTitle className="font-serif text-3xl text-center">Welcome to the Maison</DialogTitle>
+            <DialogTitle className="font-serif text-3xl text-center">Welcome to StudentTools</DialogTitle>
             <DialogDescription className="text-center text-base leading-relaxed pt-2">
               A private atelier of browser tools. Nothing you do here ever leaves your device —
               that is our quiet promise.
