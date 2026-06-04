@@ -344,7 +344,7 @@ const FileConverter = () => {
         target: defaultTarget,
         status: "idle",
         progress: 0,
-        stage: "",
+        step: "queued",
       });
     }
     if (next.length) setJobs((j) => [...j, ...next]);
