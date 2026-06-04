@@ -90,13 +90,19 @@ const loadImage = (url: string) =>
 // UpscalerJS allocates the full output texture PLUS per-patch padding,
 // so we need real headroom under the GPU's hard limit. 0.75 is conservative
 // enough to leave room for those intermediate buffers.
-// Safari / Apple GPUs are stricter and often fail well before the
-// reported MAX_TEXTURE_SIZE, so we tighten the margin there.
-const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-const isSafari =
-  typeof navigator !== "undefined" &&
-  /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
-const TEXTURE_SAFETY = isSafari ? 0.5 : isMac ? 0.6 : 0.75;
+// Safari / Apple GPUs and mobile devices are stricter and often fail well
+// below the reported MAX_TEXTURE_SIZE, so we tighten the margin there.
+const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+const platform = typeof navigator !== "undefined" ? navigator.platform || "" : "";
+const isIOS =
+  /iPad|iPhone|iPod/.test(platform) ||
+  (/Mac/.test(platform) && typeof navigator !== "undefined" && (navigator as Navigator & { maxTouchPoints?: number }).maxTouchPoints! > 1) ||
+  /iPhone|iPad|iPod/i.test(ua);
+const isAndroid = /Android/i.test(ua);
+const isMobile = isIOS || isAndroid || /Mobi|Mobile/i.test(ua);
+const isMac = /Mac/i.test(platform) || isIOS;
+const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(ua);
+const TEXTURE_SAFETY = isMobile ? 0.4 : isSafari ? 0.5 : isMac ? 0.6 : 0.75;
 const PATCH_SIZE = 64;
 
 // Detect WebGL max texture size so we can downscale oversized inputs
@@ -109,8 +115,11 @@ const getMaxTextureSize = (): number => {
       (canvas.getContext("webgl") as WebGLRenderingContext | null);
     if (!gl) return 4096;
     const reported = (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) || 4096;
+    // Mobile GPUs report large limits but run out of memory long before.
     // Safari often reports 16384 but allocates fail well below that.
-    return isSafari ? Math.min(reported, 8192) : reported;
+    if (isMobile) return Math.min(reported, 4096);
+    if (isSafari) return Math.min(reported, 8192);
+    return reported;
   } catch {
     return 4096;
   }
