@@ -418,11 +418,20 @@ const FileConverter = () => {
     });
   };
 
-  const stats = useMemo(() => ({
-    total: jobs.length,
-    done: jobs.filter((j) => j.status === "done").length,
-    pending: jobs.filter((j) => j.status === "idle").length,
-  }), [jobs]);
+  const stats = useMemo(() => {
+    const total = jobs.length;
+    const done = jobs.filter((j) => j.status === "done").length;
+    const running = jobs.find((j) => j.status === "running");
+    const runningProgress = running ? running.progress / 100 : 0;
+    const overall = total === 0 ? 0 : Math.round(((done + runningProgress) / total) * 100);
+    return {
+      total,
+      done,
+      pending: jobs.filter((j) => j.status === "idle").length,
+      errors: jobs.filter((j) => j.status === "error").length,
+      overall,
+    };
+  }, [jobs]);
 
   return (
     <div className="min-h-screen relative">
