@@ -1,88 +1,35 @@
 ## Goal
+Stop the "Requested texture size > WebGL maximum" error from ever reaching the user, and when the requested combo is genuinely impossible, explain it clearly instead of failing.
 
-Remove the AI Checker entirely and ship a new "Similarity Checker" that follows the same approach as the referenced GitHub repo (`cu-sanjay/Free-Turnitin-Plagiarism-Checker`): split text into sentences, web-search each sentence, fetch the candidate pages, and compute similarity using cosine + n-gram overlap.
+## Changes (all in `src/pages/ImageUpscaler.tsx`)
 
-Since the sandbox can't run Python/Selenium and Google scraping is unreliable, we'll use the **Firecrawl connector** (search + scrape) inside a Supabase edge function — same idea, production-grade.
+### 1. Tighten the pre-resize guard
+- Drop the safety multiplier from `0.9` → `0.75`. UpscalerJS allocates the full output texture *plus* per-patch padding buffers, so 10% headroom isn't enough on GPUs that report exactly 16384.
+- Cache the detected `MAX_TEXTURE_SIZE` once on mount instead of recomputing per run, and expose it in the UI.
+- Round the resized dimensions *down* to the nearest multiple of `patchSize` (64) so UpscalerJS's tiling never overshoots.
 
-## Remove
+### 2. Disable impossible model options in the dropdown
+- For the loaded image, compute `maxAllowedScale = floor((MAX_TEXTURE * 0.75) / max(naturalWidth, naturalHeight))`.
+- Mark any model whose `scale > maxAllowedScale` as disabled in the `<Select>` with a "would need downscale" hint, so the user sees up-front why 8× is greyed out on a 4K photo.
 
-- `src/pages/AIChecker.tsx`
-- `src/lib/aiDetection.ts`
-- `src/lib/aiReportPdf.ts`
-- Route `/ai-checker` in `src/App.tsx`
-- Home card linking to AI Checker in `src/pages/Home.tsx`
+### 3. Pre-flight warning banner
+- When the picked combo will trigger a source resize, show a small inline notice above the Enhance button: *"Source will be resized to 1843×1843 before 8× upscaling to fit your GPU (16384 px max)."* So the user understands why the output dimensions don't match `originalSize × scale`.
 
-(`extractFileText.ts` stays — reused by the new feature.)
+### 4. Friendlier error panel for texture errors
+- Detect `WebGL maximum` / `Invalid array length` / `texture size` in the catch block and render a dedicated panel that explains:
+  - the hardware limit reported by their GPU,
+  - the scale that *would* fit (`maxAllowedScale`),
+  - a one-click "Try at Nx" button that swaps the model selection.
 
-## Build
+### 5. Cache-bust UpscalerJS chunks
+- Bump the page's `document.title` import path is not needed, but force a fresh model fetch by adding `?v=2` to the dynamic-import keys (only if step 1 alone doesn't reproduce-fix it after a hard refresh).
 
-### Backend — `supabase/functions/similarity-check/index.ts`
+## Not changing
+- The on-device UpscalerJS + TF.js architecture stays.
+- Model list, before/after slider, download flow, and SEO meta stay as-is.
+- No edge-function / network changes.
 
-Input: `{ text: string }` (≥100 chars, validated with Zod).
-
-Pipeline (mirrors the repo):
-1. Sentence-split with a regex tuned for `. ! ?` and abbreviations; filter sentences shorter than ~6 words.
-2. Cap to ~40 sentences per request to control credits/latency.
-3. For each sentence, call Firecrawl `/v2/search` with the sentence as the query (limit 5, exclude obvious noise domains).
-4. For the top 3 results per sentence, call Firecrawl `/v2/scrape` (`formats: ['markdown']`, `onlyMainContent: true`). Run scrapes in parallel with a small concurrency limit.
-5. Similarity scoring in Deno:
-   - Normalize (lowercase, strip punctuation, collapse whitespace).
-   - **Cosine similarity** on TF vectors of the sentence vs sliding windows of the source text (window ≈ sentence length × 1.5).
-   - **N-gram overlap** (trigrams) Jaccard between the sentence and the best matching window.
-   - Combined score: `0.6 * cosine + 0.4 * ngram`, clamped 0–1.
-6. Flag a sentence if combined ≥ 0.55 (configurable constant); record top match URL + title + per-source score.
-7. Aggregate:
-   - `overallSimilarity` = mean of per-sentence top scores.
-   - `plagiarismPercent` = flagged / checked.
-   - `checkedSentences`, `flaggedSentences`.
-   - `sentences[]`: `{ text, status: 'clean'|'flagged'|'review', topScore, sources: [{ url, title, score }] }`.
-
-Secrets: uses `FIRECRAWL_API_KEY` (already configured) and `LOVABLE_API_KEY`. Standard CORS headers. Reasonable timeouts and per-sentence try/catch so one failure doesn't kill the run.
-
-### Frontend — `src/pages/SimilarityChecker.tsx`
-
-- Header + back-to-home, matching `AIChecker` styling (glass cards, serif h1, luxury button).
-- Left card: textarea (live word/char count, min 100 chars), Upload (.txt/.doc/.docx/.pdf via existing `extractFileText`), Sample text, Clear, "Check Similarity" button (disabled <100 chars or while loading).
-- Right card: results summary dial
-  - Overall similarity %
-  - Plagiarism %
-  - Checked vs flagged sentence counts
-- Below: sentence-by-sentence list with status pill (clean/review/flagged), score, and expandable source list (title + domain + match %, opens in new tab).
-- States: idle (illustration + tip), loading (spinner + progress copy "Searching the web for matches…"), error (toast + inline retry), empty-but-no-matches (friendly message).
-- Disclaimer banner: "Unofficial web-source similarity checker. Not affiliated with or endorsed by Turnitin. Results are indicative, not a certified report."
-
-### Wiring
-
-- New route `/similarity-checker` in `src/App.tsx`.
-- Replace AI Checker card on `Home.tsx` with Similarity Checker card (same visual slot, updated icon/copy).
-
-## Technical notes
-
-```text
-text ──split──▶ sentences[]
-                │ for each (parallel, capped)
-                ▼
-        firecrawl/search ─▶ top URLs
-                │
-                ▼
-        firecrawl/scrape (markdown)
-                │
-                ▼
-        cosine + trigram Jaccard
-                │
-                ▼
-        per-sentence top match + score
-                │
-                ▼
-        aggregate → JSON response
-```
-
-- Firecrawl credit guard: hard cap sentences (40) and sources per sentence (3) → max ~120 scrape calls per check; surface a notice when truncation happens.
-- All similarity math is pure TS — no extra deps.
-- If `FIRECRAWL_API_KEY` is missing, function returns a clear 503 the UI surfaces as "Web search isn't configured yet."
-
-## Out of scope
-
-- PDF export of the report (can add later if you want).
-- Persisting checks to a database.
-- Per-user auth/rate-limiting (single-user prototype).
+## Verification
+- Load a ~3000×3000 image, pick ESRGAN Thick 8× → expect the "source will be resized" banner, then a successful 14000×14000-ish result with no WebGL error.
+- Confirm 8× becomes disabled in the dropdown for a 5000×5000 image.
+- Trigger the catch-block panel by temporarily forcing a too-large request and confirm the "Try at 2×" shortcut works.
