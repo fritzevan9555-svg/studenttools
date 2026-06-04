@@ -23,6 +23,25 @@ import { cn } from "@/lib/utils";
 // Categories & formats
 // -----------------------------------------------------------------------------
 type Category = "image" | "audio" | "video" | "document";
+type Step = "queued" | "loading-engine" | "reading" | "decoding" | "converting" | "encoding" | "finalizing" | "done";
+
+const STEP_LABEL: Record<Step, string> = {
+  "queued": "Queued",
+  "loading-engine": "Loading engine",
+  "reading": "Reading file",
+  "decoding": "Decoding",
+  "converting": "Converting",
+  "encoding": "Encoding",
+  "finalizing": "Finalizing",
+  "done": "Done",
+};
+
+const STEPS_FOR: Record<Category, Step[]> = {
+  image: ["decoding", "converting", "encoding"],
+  audio: ["loading-engine", "reading", "converting", "finalizing"],
+  video: ["loading-engine", "reading", "converting", "finalizing"],
+  document: ["reading", "encoding"],
+};
 
 const IMAGE_TARGETS = ["png", "jpeg", "webp", "bmp"] as const;
 const AUDIO_TARGETS = ["mp3", "wav", "ogg", "flac", "m4a", "aac"] as const;
