@@ -229,13 +229,19 @@ async function htmlToText(html: string): Promise<string> {
   return div.textContent || div.innerText || "";
 }
 
-async function convertDocument(file: File, target: string, onStage: (s: string) => void): Promise<Blob> {
+async function convertDocument(
+  file: File,
+  target: string,
+  onStep: (s: Step) => void,
+  onProgress: (p: number) => void,
+): Promise<Blob> {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   let html = "";
   let text = "";
   let md = "";
 
-  onStage("Reading document…");
+  onStep("reading");
+  onProgress(20);
   if (ext === "pdf") {
     text = await pdfToText(file);
     html = `<pre>${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre>`;
@@ -254,13 +260,13 @@ async function convertDocument(file: File, target: string, onStage: (s: string) 
     text = await htmlToText(html);
     md = text;
   } else {
-    // txt / rtf / unknown — treat as text
     text = await readAsText(file);
     html = `<pre>${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre>`;
     md = text;
   }
 
-  onStage("Encoding…");
+  onStep("encoding");
+  onProgress(80);
   const out =
     target === "html"
       ? `<!doctype html><meta charset="utf-8"><body>${html}</body>`
