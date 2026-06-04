@@ -90,7 +90,13 @@ const loadImage = (url: string) =>
 // UpscalerJS allocates the full output texture PLUS per-patch padding,
 // so we need real headroom under the GPU's hard limit. 0.75 is conservative
 // enough to leave room for those intermediate buffers.
-const TEXTURE_SAFETY = 0.75;
+// Safari / Apple GPUs are stricter and often fail well before the
+// reported MAX_TEXTURE_SIZE, so we tighten the margin there.
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+const isSafari =
+  typeof navigator !== "undefined" &&
+  /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
+const TEXTURE_SAFETY = isSafari ? 0.5 : isMac ? 0.6 : 0.75;
 const PATCH_SIZE = 64;
 
 // Detect WebGL max texture size so we can downscale oversized inputs
@@ -102,7 +108,9 @@ const getMaxTextureSize = (): number => {
       (canvas.getContext("webgl2") as WebGL2RenderingContext | null) ||
       (canvas.getContext("webgl") as WebGLRenderingContext | null);
     if (!gl) return 4096;
-    return (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) || 4096;
+    const reported = (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) || 4096;
+    // Safari often reports 16384 but allocates fail well below that.
+    return isSafari ? Math.min(reported, 8192) : reported;
   } catch {
     return 4096;
   }
