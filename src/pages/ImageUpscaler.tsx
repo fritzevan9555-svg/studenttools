@@ -502,7 +502,58 @@ const ImageUpscaler = () => {
               )}
             </div>
 
-            {error && (
+            {/* Pre-flight: tell the user when we'll have to shrink the source. */}
+            {!running && !error && resizePlan?.willResize && (
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 flex items-start gap-3 text-sm">
+                <Info className="w-4 h-4 mt-0.5 text-amber-500 shrink-0" />
+                <div className="space-y-1">
+                  <p className="font-medium">
+                    Source will be resized to {resizePlan.inputW}×{resizePlan.inputH} before {selectedModel.scale}× upscaling
+                  </p>
+                  <p className="text-muted-foreground">
+                    Your GPU caps single textures at {maxTexture}px. A raw {selectedModel.scale}× of this image
+                    ({originalSize?.w}×{originalSize?.h}) would request{" "}
+                    {(originalSize?.w ?? 0) * selectedModel.scale}×{(originalSize?.h ?? 0) * selectedModel.scale}.
+                    Final output: ~{resizePlan.outputW}×{resizePlan.outputH}.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {error && (isTextureError(error) ? (
+              <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-5 space-y-3">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 mt-0.5 text-destructive shrink-0" />
+                  <div className="space-y-1">
+                    <p className="font-medium text-destructive">
+                      Output too large for your GPU
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Your browser/GPU caps single textures at <strong>{maxTexture}×{maxTexture}px</strong>.
+                      A {selectedModel.scale}× of this image would have needed{" "}
+                      {(originalSize?.w ?? 0) * selectedModel.scale}×{(originalSize?.h ?? 0) * selectedModel.scale}px.
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Largest scale that fits this image natively: <strong>{maxNativeScale}×</strong>.
+                    </p>
+                  </div>
+                </div>
+                {suggestedFallback && suggestedFallback.id !== selectedModel.id && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-xl"
+                    onClick={() => {
+                      setError(null);
+                      setModelId(suggestedFallback.id);
+                    }}
+                  >
+                    <Zap className="w-3.5 h-3.5 mr-1.5" />
+                    Switch to {suggestedFallback.label}
+                  </Button>
+                )}
+              </div>
+            ) : (
               <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 flex items-start gap-3 text-sm">
                 <AlertCircle className="w-4 h-4 mt-0.5 text-destructive shrink-0" />
                 <div>
@@ -510,7 +561,7 @@ const ImageUpscaler = () => {
                   <p className="text-muted-foreground">{error}</p>
                 </div>
               </div>
-            )}
+            ))}
 
             {/* Preview / comparison */}
             <div className="rounded-3xl border bg-card overflow-hidden" style={{ boxShadow: "var(--shadow-card)" }}>
