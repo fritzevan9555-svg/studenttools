@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { motion, useMotionValue, useSpring, useTransform, useScroll } from "framer-motion";
 import {
   ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine,
-  Sparkles, TypeIcon, Search, Scissors, Maximize2, Wand2, GraduationCap, Menu, X,
+  Sparkles, TypeIcon, Search, Scissors, Maximize2, Wand2, GraduationCap, Menu, X, Repeat,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
