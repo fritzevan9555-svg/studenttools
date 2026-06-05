@@ -856,7 +856,71 @@ const VideoEditor = () => {
     }
   };
 
+  // ----- Live Preview (CSS-based, instant feedback) -----------------------
+  const imageOverlayUrl = useMemo(
+    () => (settings.image ? URL.createObjectURL(settings.image.file) : null),
+    [settings.image?.file],
+  );
+  const pipOverlayUrl = useMemo(
+    () => (settings.pip ? URL.createObjectURL(settings.pip.file) : null),
+    [settings.pip?.file],
+  );
+  useEffect(() => () => { if (imageOverlayUrl) URL.revokeObjectURL(imageOverlayUrl); }, [imageOverlayUrl]);
+  useEffect(() => () => { if (pipOverlayUrl) URL.revokeObjectURL(pipOverlayUrl); }, [pipOverlayUrl]);
+
+  const previewFilter = useMemo(() => {
+    const parts: string[] = [];
+    parts.push(`brightness(${(1 + settings.brightness).toFixed(2)})`);
+    parts.push(`contrast(${settings.contrast.toFixed(2)})`);
+    parts.push(`saturate(${(settings.saturation * Math.max(0.1, settings.pro.vibrance)).toFixed(2)})`);
+    if (settings.hue) parts.push(`hue-rotate(${settings.hue}deg)`);
+    if (settings.blur > 0) parts.push(`blur(${settings.blur}px)`);
+    if (settings.fx.curves === "negative" || settings.fx.curves === "color_negative") parts.push("invert(1)");
+    if (settings.fx.edges) parts.push("grayscale(1) contrast(2)");
+    return parts.join(" ");
+  }, [settings.brightness, settings.contrast, settings.saturation, settings.pro.vibrance, settings.hue, settings.blur, settings.fx.curves, settings.fx.edges]);
+
+  const previewTransform = useMemo(() => {
+    const t: string[] = [];
+    if (settings.rotate) t.push(`rotate(${settings.rotate}deg)`);
+    const sx = settings.fx.mirror === "h" || settings.fx.mirror === "both" ? -1 : 1;
+    const sy = settings.fx.mirror === "v" || settings.fx.mirror === "both" ? -1 : 1;
+    if (sx !== 1 || sy !== 1) t.push(`scale(${sx}, ${sy})`);
+    return t.join(" ");
+  }, [settings.rotate, settings.fx.mirror]);
+
+  const previewClip = useMemo<React.CSSProperties>(() => {
+    if (settings.cropOn) {
+      const { x, y, w, h } = settings.crop;
+      return { clipPath: `inset(${y}% ${100 - x - w}% ${100 - y - h}% ${x}%)` };
+    }
+    if (settings.fx.mask === "circle") return { clipPath: "circle(50% at 50% 50%)" };
+    if (settings.fx.mask === "roundedrect") return { borderRadius: 28 };
+    return {};
+  }, [settings.cropOn, settings.crop, settings.fx.mask]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.playbackRate = Math.max(0.25, Math.min(4, settings.speed));
+    v.muted = settings.mute;
+  }, [settings.speed, settings.mute, active?.id]);
+
+  const [previewTime, setPreviewTime] = useState(0);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onTime = () => {
+      setPreviewTime(v.currentTime);
+      if (v.currentTime < settings.trimStart) v.currentTime = settings.trimStart;
+      else if (v.currentTime > settings.trimEnd) { v.currentTime = settings.trimStart; v.pause(); }
+    };
+    v.addEventListener("timeupdate", onTime);
+    return () => v.removeEventListener("timeupdate", onTime);
+  }, [settings.trimStart, settings.trimEnd, active?.id]);
+
   // ----- UI ----------------------------------------------------------------
+
 
   return (
     <div className="min-h-screen">
