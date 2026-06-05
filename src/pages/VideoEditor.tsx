@@ -34,8 +34,31 @@ type TextOverlay = {
 };
 
 type ImageOverlay = { file: File; x: number; y: number; width: number } | null;
+type PipOverlay = { file: File; x: number; y: number; width: number; opacity: number } | null;
 
 type ChromaKey = { on: boolean; color: string; similarity: number; blend: number; bg: string };
+
+type ProFx = {
+  gamma: number;          // 0.5 - 2.0 (1 = neutral)
+  temperature: number;    // -100..100 (cool..warm)
+  tint: number;           // -100..100 (green..magenta)
+  vibrance: number;       // 0..2 (extra saturation on muted colors via saturation pre-scale)
+  grain: number;          // 0..50 noise strength
+  stabilize: boolean;     // deshake
+  motionBlur: number;     // 0..8 tmix frames
+  interpolate: boolean;   // minterpolate (smooth slow-mo)
+  timecode: boolean;      // burn-in HH:MM:SS
+};
+
+type AudioFx = {
+  eqLow: number;     // dB -12..12
+  eqMid: number;     // dB
+  eqHigh: number;    // dB
+  compress: boolean; // acompressor
+  limiter: boolean;  // alimiter
+  bass: number;      // bass=g
+  treble: number;    // treble=g
+};
 
 type Settings = {
   trimStart: number; trimEnd: number;
@@ -48,13 +71,24 @@ type Settings = {
   volume: number; fadeIn: number; fadeOut: number; denoise: boolean;
   texts: TextOverlay[];
   image: ImageOverlay;
+  pip: PipOverlay;
   subs: SrtCue[]; subStyle: { fontSize: number; color: string; y: number };
+  pro: ProFx;
+  afx: AudioFx;
 };
 
 type ExportSettings = {
   resolution: "source" | "480p" | "720p" | "1080p" | "4k";
   format: "mp4" | "webm";
   crf: number;
+};
+
+const DEF_PRO: ProFx = {
+  gamma: 1, temperature: 0, tint: 0, vibrance: 1,
+  grain: 0, stabilize: false, motionBlur: 0, interpolate: false, timecode: false,
+};
+const DEF_AFX: AudioFx = {
+  eqLow: 0, eqMid: 0, eqHigh: 0, compress: false, limiter: false, bass: 0, treble: 0,
 };
 
 const DEF: Settings = {
@@ -66,8 +100,9 @@ const DEF: Settings = {
   hue: 0, reverse: false,
   chromaKey: { on: false, color: "#00ff00", similarity: 0.2, blend: 0.1, bg: "#000000" },
   volume: 1, fadeIn: 0, fadeOut: 0, denoise: false,
-  texts: [], image: null,
+  texts: [], image: null, pip: null,
   subs: [], subStyle: { fontSize: 36, color: "#ffffff", y: 88 },
+  pro: DEF_PRO, afx: DEF_AFX,
 };
 
 const DEF_EXPORT: ExportSettings = { resolution: "source", format: "mp4", crf: 23 };
