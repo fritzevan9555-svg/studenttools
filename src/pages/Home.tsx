@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { motion, useMotionValue, useSpring, useTransform, useScroll } from "framer-motion";
 import {
   ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine,
-  Sparkles, TypeIcon, Search, Scissors, Maximize2, Wand2, GraduationCap, Menu, X, Repeat,
+  Sparkles, TypeIcon, Search, Scissors, Maximize2, Wand2, GraduationCap, Menu, X, Repeat, Film,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -510,6 +510,14 @@ const TOOLS = [
     description: "Convert images, audio, video and documents — all in your browser.",
     long: "Inspired by VERT. Convert between JPG/PNG/WebP, MP3/WAV/FLAC, MP4/WebM/GIF, PDF/DOCX/MD/HTML — entirely on-device.",
     cta: "Open converter",
+  },
+  {
+    to: "/video-editor",
+    icon: Film,
+    title: "Video Editor",
+    description: "Trim, merge, crop, rotate, change speed, mute, add text & image overlays.",
+    long: "A full in-browser video editor powered by ffmpeg.wasm. Cut clips, stitch them together, and overlay captions or logos — your files never leave the device.",
+    cta: "Open editor",
   },
 ] as const;
 
