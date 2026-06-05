@@ -4,7 +4,7 @@ import {
   ArrowLeft, Upload, Scissors, Layers, Type, Image as ImageIcon, RotateCw, Gauge,
   VolumeX, Download, Loader2, Trash2, Plus, Film, Sparkles, Subtitles,
   Music, MonitorUp, Undo2, Redo2, Save, X, Eraser, Keyboard, FileDown, FileUp,
-  Wand2, PictureInPicture2, AudioWaveform,
+  Wand2, PictureInPicture2, AudioWaveform, Repeat, FlipHorizontal,
 } from "lucide-react";
 import { fetchFile } from "@ffmpeg/util";
 import { getFFmpeg } from "@/lib/ffmpeg-loader";
@@ -50,6 +50,15 @@ type ProFx = {
   timecode: boolean;      // burn-in HH:MM:SS
 };
 
+type CreativeFx = {
+  kenBurns: "off" | "zoomin" | "zoomout" | "panleft" | "panright";
+  mirror: "off" | "h" | "v" | "both";
+  edges: boolean;            // edgedetect artistic
+  pixelate: number;          // 0..40 pixel size
+  curves: "none" | "negative" | "vintage" | "lighter" | "darker" | "increase_contrast" | "color_negative";
+  mask: "none" | "circle" | "roundedrect";
+};
+
 type AudioFx = {
   eqLow: number;     // dB -12..12
   eqMid: number;     // dB
@@ -58,6 +67,18 @@ type AudioFx = {
   limiter: boolean;  // alimiter
   bass: number;      // bass=g
   treble: number;    // treble=g
+  loudnorm: boolean; // EBU R128
+  reverb: number;    // 0..1 wet
+  pitch: number;     // semitones -12..12
+};
+
+type MusicTrack = {
+  file: File | null;
+  volume: number;     // 0..2
+  fadeIn: number;
+  fadeOut: number;
+  duck: boolean;      // sidechain compression from main audio
+  loop: boolean;
 };
 
 type Settings = {
@@ -75,12 +96,15 @@ type Settings = {
   subs: SrtCue[]; subStyle: { fontSize: number; color: string; y: number };
   pro: ProFx;
   afx: AudioFx;
+  fx: CreativeFx;
+  music: MusicTrack;
 };
 
 type ExportSettings = {
   resolution: "source" | "480p" | "720p" | "1080p" | "4k";
   format: "mp4" | "webm";
   crf: number;
+  loopMode: "none" | "loop2" | "loop3" | "boomerang";
 };
 
 const DEF_PRO: ProFx = {
@@ -89,6 +113,13 @@ const DEF_PRO: ProFx = {
 };
 const DEF_AFX: AudioFx = {
   eqLow: 0, eqMid: 0, eqHigh: 0, compress: false, limiter: false, bass: 0, treble: 0,
+  loudnorm: false, reverb: 0, pitch: 0,
+};
+const DEF_FX: CreativeFx = {
+  kenBurns: "off", mirror: "off", edges: false, pixelate: 0, curves: "none", mask: "none",
+};
+const DEF_MUSIC: MusicTrack = {
+  file: null, volume: 0.5, fadeIn: 0.5, fadeOut: 1, duck: true, loop: true,
 };
 
 const DEF: Settings = {
@@ -102,10 +133,10 @@ const DEF: Settings = {
   volume: 1, fadeIn: 0, fadeOut: 0, denoise: false,
   texts: [], image: null, pip: null,
   subs: [], subStyle: { fontSize: 36, color: "#ffffff", y: 88 },
-  pro: DEF_PRO, afx: DEF_AFX,
+  pro: DEF_PRO, afx: DEF_AFX, fx: DEF_FX, music: DEF_MUSIC,
 };
 
-const DEF_EXPORT: ExportSettings = { resolution: "source", format: "mp4", crf: 23 };
+const DEF_EXPORT: ExportSettings = { resolution: "source", format: "mp4", crf: 23, loopMode: "none" };
 
 const RES_MAP: Record<ExportSettings["resolution"], string | null> = {
   source: null, "480p": "854:480", "720p": "1280:720",
@@ -175,10 +206,34 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
     vf.push(`colorbalance=rs=${rs}:gs=${gs}:bs=${bs}`);
   }
   if (s.hue !== 0) vf.push(`hue=h=${s.hue}`);
+
+  // Curves preset
+  if (s.fx.curves !== "none") vf.push(`curves=preset=${s.fx.curves}`);
+
+  // Creative geometry
+  if (s.fx.mirror === "h") vf.push("hflip");
+  else if (s.fx.mirror === "v") vf.push("vflip");
+  else if (s.fx.mirror === "both") vf.push("hflip,vflip");
+  if (s.fx.edges) vf.push("edgedetect=mode=colormix:high=0.4");
+  if (s.fx.pixelate > 0) {
+    const p = s.fx.pixelate;
+    vf.push(`scale=iw/${p}:ih/${p},scale=iw*${p}:ih*${p}:flags=neighbor`);
+  }
+
   if (s.blur > 0) vf.push(`boxblur=${s.blur}:${s.blur}`);
   if (s.sharpen > 0) vf.push(`unsharp=5:5:${s.sharpen.toFixed(2)}:5:5:0`);
   if (s.pro.grain > 0) vf.push(`noise=alls=${s.pro.grain}:allf=t`);
   if (s.vignette) vf.push("vignette=PI/4");
+
+  // Ken Burns / zoompan — clip-duration based
+  if (s.fx.kenBurns !== "off") {
+    const durF = Math.max(1, Math.round(((s.trimEnd - s.trimStart) / Math.max(0.1, s.speed)) * 25));
+    if (s.fx.kenBurns === "zoomin")  vf.push(`zoompan=z='min(zoom+0.0015,1.5)':d=${durF}:s=1280x720:fps=25`);
+    if (s.fx.kenBurns === "zoomout") vf.push(`zoompan=z='if(eq(on,0),1.5,max(1.001,zoom-0.0015))':d=${durF}:s=1280x720:fps=25`);
+    if (s.fx.kenBurns === "panleft") vf.push(`zoompan=z=1.3:x='iw*0.3-(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=1280x720:fps=25`);
+    if (s.fx.kenBurns === "panright")vf.push(`zoompan=z=1.3:x='(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=1280x720:fps=25`);
+  }
+
 
   // Motion blur via frame mix
   if (s.pro.motionBlur > 0) {
@@ -259,6 +314,15 @@ const buildAfList = (s: Settings): string[] => {
   const af: string[] = [];
   if (s.mute) return af;
   if (s.denoise) af.push("afftdn=nr=12:nf=-25");
+  // Pitch shift via asetrate trick (changes speed, then atempo to restore duration)
+  if (s.afx.pitch !== 0) {
+    const factor = Math.pow(2, s.afx.pitch / 12);
+    af.push(`asetrate=44100*${factor.toFixed(4)},aresample=44100,atempo=${(1 / factor).toFixed(4)}`);
+  }
+  if (s.afx.reverb > 0) {
+    const w = Math.max(0.05, Math.min(1, s.afx.reverb));
+    af.push(`aecho=0.8:${w.toFixed(2)}:60|120|240:0.5|0.3|0.2`);
+  }
   // 3-band EQ via equalizer biquads
   if (s.afx.eqLow !== 0) af.push(`equalizer=f=100:width_type=o:width=2:g=${s.afx.eqLow}`);
   if (s.afx.eqMid !== 0) af.push(`equalizer=f=1000:width_type=o:width=2:g=${s.afx.eqMid}`);
@@ -282,6 +346,7 @@ const buildAfList = (s: Settings): string[] => {
     parts.push(`atempo=${sp.toFixed(4)}`);
     af.push(parts.join(","));
   }
+  if (s.afx.loudnorm) af.push("loudnorm=I=-16:TP=-1.5:LRA=11");
   return af;
 };
 
@@ -313,6 +378,7 @@ const VideoEditor = () => {
   const srtRef = useRef<HTMLInputElement>(null);
   const lutRef = useRef<HTMLInputElement>(null);
   const projRef = useRef<HTMLInputElement>(null);
+  const musicRef = useRef<HTMLInputElement>(null);
   const pipRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -512,6 +578,14 @@ const VideoEditor = () => {
         await ff.writeFile(pipName, await fetchFile(settings.pip.file));
         args.push("-i", pipName);
       }
+      let musicIdx = -1;
+      if (settings.music.file) {
+        musicIdx = nextIdx++;
+        const mName = `music_${uid()}.bin`;
+        await ff.writeFile(mName, await fetchFile(settings.music.file));
+        if (settings.music.loop) args.push("-stream_loop", "-1");
+        args.push("-i", mName);
+      }
 
       // Build filter_complex
       let chain = `[0:v]${vf.length ? vf.join(",") : "null"}`;
@@ -535,24 +609,65 @@ const VideoEditor = () => {
         chain += `;[${label}][pip]overlay=(main_w-overlay_w)*${settings.pip.x / 100}:(main_h-overlay_h)*${settings.pip.y / 100}:shortest=1[vpip]`;
         label = "vpip";
       }
+      // Mask shapes (circle / rounded-rect) via geq alpha
+      if (settings.fx.mask === "circle") {
+        chain += `;[${label}]format=yuva420p,geq=lum='p(X,Y)':a='if(lte(hypot(X-W/2,Y-H/2),min(W,H)/2),255,0)'[vmask]`;
+        label = "vmask";
+      } else if (settings.fx.mask === "roundedrect") {
+        chain += `;[${label}]format=yuva420p,geq=lum='p(X,Y)':a='if(gt(min(min(X,W-X),min(Y,H-Y)),40),255,if(lte(hypot(max(0,40-min(X,W-X)),max(0,40-min(Y,H-Y))),40),255,0))'[vmask]`;
+        label = "vmask";
+      }
 
+      // Loop / boomerang on video stream
+      if (exportS.loopMode === "loop2" || exportS.loopMode === "loop3") {
+        const n = exportS.loopMode === "loop2" ? 1 : 2;
+        chain += `;[${label}]loop=loop=${n}:size=32767:start=0[vloop]`;
+        label = "vloop";
+      } else if (exportS.loopMode === "boomerang") {
+        chain += `;[${label}]split[vfwd][vrev];[vrev]reverse[vrevd];[vfwd][vrevd]concat=n=2:v=1:a=0[vbm]`;
+        label = "vbm";
+      }
 
       args.push("-filter_complex", chain, "-map", `[${label}]`);
-      if (settings.mute) args.push("-an");
-      else if (af.length) args.push("-map", "0:a?", "-af", af.join(","));
-      else args.push("-map", "0:a?");
+
+      // Audio mapping with optional music + ducking
+      const hasMusic = musicIdx > 0 && settings.music.file;
+      if (settings.mute && !hasMusic) {
+        args.push("-an");
+      } else if (hasMusic) {
+        // Build a separate -filter_complex addition for audio mix
+        const mainAf = settings.mute ? "anullsrc=r=44100:cl=stereo" : (af.length ? af.join(",") : "anull");
+        const mFade = `volume=${settings.music.volume.toFixed(2)},afade=t=in:st=0:d=${settings.music.fadeIn},afade=t=out:st=${Math.max(0, dur - settings.music.fadeOut).toFixed(2)}:d=${settings.music.fadeOut}`;
+        let aChain = "";
+        if (settings.mute) {
+          aChain = `;anullsrc=r=44100:cl=stereo:d=${dur.toFixed(2)}[a0];[${musicIdx}:a]${mFade}[amus];[a0][amus]amix=inputs=2:duration=first[aout]`;
+        } else if (settings.music.duck) {
+          aChain = `;[0:a]${mainAf}[a0];[${musicIdx}:a]${mFade}[amus];[amus][a0]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=400[ducked];[a0][ducked]amix=inputs=2:duration=first:weights=1 1[aout]`;
+        } else {
+          aChain = `;[0:a]${mainAf}[a0];[${musicIdx}:a]${mFade}[amus];[a0][amus]amix=inputs=2:duration=first:weights=1 0.8[aout]`;
+        }
+        // Append to the filter_complex value (last arg before -map [...])
+        const fcIdx = args.indexOf("-filter_complex");
+        args[fcIdx + 1] = args[fcIdx + 1] + aChain;
+        args.push("-map", "[aout]", "-shortest");
+      } else if (af.length) {
+        args.push("-map", "0:a?", "-af", af.join(","));
+      } else {
+        args.push("-map", "0:a?");
+      }
 
       if (ext === "mp4") {
         args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(exportS.crf));
-        if (!settings.mute) args.push("-c:a", "aac");
+        if (!(settings.mute && !hasMusic)) args.push("-c:a", "aac");
       } else {
         args.push("-c:v", "libvpx", "-b:v", "1M", "-crf", String(exportS.crf));
-        if (!settings.mute) args.push("-c:a", "libvorbis");
+        if (!(settings.mute && !hasMusic)) args.push("-c:a", "libvorbis");
       }
       args.push(out);
       await ff.exec(args);
       return { outName: out, mime: ext === "mp4" ? "video/mp4" : "video/webm" };
     });
+
 
   const doMerge = () =>
     run("Merging clips", async (ff) => {
@@ -935,6 +1050,7 @@ const VideoEditor = () => {
                 <TabsTrigger value="image"><ImageIcon className="w-4 h-4 mr-1" />Image</TabsTrigger>
                 <TabsTrigger value="pip"><PictureInPicture2 className="w-4 h-4 mr-1" />PiP</TabsTrigger>
                 <TabsTrigger value="pro"><Wand2 className="w-4 h-4 mr-1" />Pro</TabsTrigger>
+                <TabsTrigger value="music"><Music className="w-4 h-4 mr-1" />Music</TabsTrigger>
                 <TabsTrigger value="export"><Download className="w-4 h-4 mr-1" />Export</TabsTrigger>
               </TabsList>
 
@@ -1271,9 +1387,121 @@ const VideoEditor = () => {
                     <Button size="sm" variant="ghost" onClick={() => update({ afx: DEF_AFX })}>Reset audio</Button>
                   </div>
                 </div>
+                <div className="grid sm:grid-cols-3 gap-4 border-t pt-3">
+                  <div><Label className="text-xs">Reverb wet: {settings.afx.reverb.toFixed(2)}</Label>
+                    <Slider min={0} max={1} step={0.05} value={[settings.afx.reverb]} onValueChange={(v) => update({ afx: { ...settings.afx, reverb: v[0] } })} /></div>
+                  <div><Label className="text-xs">Pitch: {settings.afx.pitch > 0 ? "+" : ""}{settings.afx.pitch} semitones</Label>
+                    <Slider min={-12} max={12} step={1} value={[settings.afx.pitch]} onValueChange={(v) => update({ afx: { ...settings.afx, pitch: v[0] } })} /></div>
+                  <div className="flex items-end">
+                    <Button size="sm" variant={settings.afx.loudnorm ? "default" : "outline"} className="w-full" onClick={() => update({ afx: { ...settings.afx, loudnorm: !settings.afx.loudnorm } })}>
+                      Loudness norm (EBU R128) {settings.afx.loudnorm ? "on" : "off"}
+                    </Button>
+                  </div>
+                </div>
+                <div className="border-t pt-3 space-y-3">
+                  <h4 className="text-sm font-medium">Creative video FX</h4>
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <Label className="text-xs">Ken Burns camera move</Label>
+                      <Select value={settings.fx.kenBurns} onValueChange={(v) => update({ fx: { ...settings.fx, kenBurns: v as any } })}>
+                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="off">Off</SelectItem>
+                          <SelectItem value="zoomin">Zoom in</SelectItem>
+                          <SelectItem value="zoomout">Zoom out</SelectItem>
+                          <SelectItem value="panleft">Pan left</SelectItem>
+                          <SelectItem value="panright">Pan right</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label className="text-xs">Mirror / flip</Label>
+                      <Select value={settings.fx.mirror} onValueChange={(v) => update({ fx: { ...settings.fx, mirror: v as any } })}>
+                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="off">Off</SelectItem>
+                          <SelectItem value="h">Horizontal</SelectItem>
+                          <SelectItem value="v">Vertical</SelectItem>
+                          <SelectItem value="both">Both (180°)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label className="text-xs">Color curves preset</Label>
+                      <Select value={settings.fx.curves} onValueChange={(v) => update({ fx: { ...settings.fx, curves: v as any } })}>
+                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">None</SelectItem>
+                          <SelectItem value="lighter">Lighter</SelectItem>
+                          <SelectItem value="darker">Darker</SelectItem>
+                          <SelectItem value="increase_contrast">More contrast</SelectItem>
+                          <SelectItem value="vintage">Vintage</SelectItem>
+                          <SelectItem value="negative">Negative</SelectItem>
+                          <SelectItem value="color_negative">Color negative</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label className="text-xs">Mask shape</Label>
+                      <Select value={settings.fx.mask} onValueChange={(v) => update({ fx: { ...settings.fx, mask: v as any } })}>
+                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">None</SelectItem>
+                          <SelectItem value="circle">Circle</SelectItem>
+                          <SelectItem value="roundedrect">Rounded rectangle</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="sm:col-span-2"><Label className="text-xs">Pixelate: {settings.fx.pixelate}px</Label>
+                      <Slider min={0} max={40} step={1} value={[settings.fx.pixelate]} onValueChange={(v) => update({ fx: { ...settings.fx, pixelate: v[0] } })} /></div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant={settings.fx.edges ? "default" : "outline"} onClick={() => update({ fx: { ...settings.fx, edges: !settings.fx.edges } })}>
+                      <FlipHorizontal className="w-4 h-4" /> Edge detect {settings.fx.edges ? "on" : "off"}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => update({ fx: DEF_FX })}>Reset FX</Button>
+                  </div>
+                </div>
                 <p className="text-xs text-muted-foreground">
-                  Stabilize uses single-pass deshake. Smooth slow-mo only kicks in when Speed &lt; 1×. Motion blur and interpolation are CPU-heavy — keep clips short.
+                  Stabilize uses single-pass deshake. Smooth slow-mo only kicks in when Speed &lt; 1×. Mask + curves render via the filter graph alongside everything else.
                 </p>
+              </TabsContent>
+
+              {/* MUSIC */}
+              <TabsContent value="music" className="rounded-2xl border bg-card/50 p-5 mt-4 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" onClick={() => musicRef.current?.click()}>
+                    <Music className="w-4 h-4" /> {settings.music.file ? settings.music.file.name : "Pick background track"}
+                  </Button>
+                  {settings.music.file && (
+                    <Button variant="ghost" size="sm" onClick={() => update({ music: { ...settings.music, file: null } })}>Remove</Button>
+                  )}
+                  <input ref={musicRef} type="file" accept="audio/*" className="hidden"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) update({ music: { ...settings.music, file: f } }); e.target.value = ""; }} />
+                </div>
+                {settings.music.file && (
+                  <>
+                    <div className="grid sm:grid-cols-3 gap-4">
+                      <div><Label className="text-xs">Volume: {Math.round(settings.music.volume * 100)}%</Label>
+                        <Slider min={0} max={2} step={0.05} value={[settings.music.volume]} onValueChange={(v) => update({ music: { ...settings.music, volume: v[0] } })} /></div>
+                      <div><Label className="text-xs">Fade in: {settings.music.fadeIn.toFixed(1)}s</Label>
+                        <Slider min={0} max={5} step={0.1} value={[settings.music.fadeIn]} onValueChange={(v) => update({ music: { ...settings.music, fadeIn: v[0] } })} /></div>
+                      <div><Label className="text-xs">Fade out: {settings.music.fadeOut.toFixed(1)}s</Label>
+                        <Slider min={0} max={5} step={0.1} value={[settings.music.fadeOut]} onValueChange={(v) => update({ music: { ...settings.music, fadeOut: v[0] } })} /></div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant={settings.music.duck ? "default" : "outline"} onClick={() => update({ music: { ...settings.music, duck: !settings.music.duck } })}>
+                        Auto-duck under speech {settings.music.duck ? "on" : "off"}
+                      </Button>
+                      <Button size="sm" variant={settings.music.loop ? "default" : "outline"} onClick={() => update({ music: { ...settings.music, loop: !settings.music.loop } })}>
+                        <Repeat className="w-4 h-4" /> Loop to fit {settings.music.loop ? "on" : "off"}
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      The track is mixed with the original audio during export. Auto-duck lowers music whenever speech is present (sidechain compression).
+                    </p>
+                  </>
+                )}
               </TabsContent>
               <TabsContent value="export" className="rounded-2xl border bg-card/50 p-5 mt-4 space-y-5">
                 <div className="grid sm:grid-cols-3 gap-4">
@@ -1305,6 +1533,18 @@ const VideoEditor = () => {
                     <Slider min={15} max={35} step={1} value={[exportS.crf]} onValueChange={(v) => setExportS({ ...exportS, crf: v[0] })} />
                     <p className="text-xs text-muted-foreground mt-1">Lower = higher quality, larger file.</p>
                   </div>
+                </div>
+                <div>
+                  <Label className="flex items-center gap-1.5"><Repeat className="w-4 h-4" />Loop / boomerang</Label>
+                  <Select value={exportS.loopMode} onValueChange={(v) => setExportS({ ...exportS, loopMode: v as any })}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Off (play once)</SelectItem>
+                      <SelectItem value="loop2">Loop 2× (play twice)</SelectItem>
+                      <SelectItem value="loop3">Loop 3× (play 3 times)</SelectItem>
+                      <SelectItem value="boomerang">Boomerang (forward + reverse)</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <Button onClick={doExport} disabled={busy} size="lg" className="w-full">
                   <Download className="w-4 h-4" /> Render &amp; download
