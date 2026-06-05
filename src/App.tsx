@@ -15,7 +15,6 @@ import BackgroundRemover from "./pages/BackgroundRemover.tsx";
 import ImageUpscaler from "./pages/ImageUpscaler.tsx";
 import ParaphraserHumanizer from "./pages/ParaphraserHumanizer.tsx";
 import FileConverter from "./pages/FileConverter.tsx";
-import { AdsterraPopunderMount } from "./components/ads/AdsterraPopunder";
 import { AdsterraSocialBar } from "./components/ads/AdsterraSocialBar";
 
 const queryClient = new QueryClient();
@@ -25,8 +24,8 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      <AdsterraPopunderMount />
       <AdsterraSocialBar />
+
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Home />} />
