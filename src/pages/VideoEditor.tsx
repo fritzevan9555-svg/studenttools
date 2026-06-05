@@ -577,6 +577,14 @@ const VideoEditor = () => {
         await ff.writeFile(pipName, await fetchFile(settings.pip.file));
         args.push("-i", pipName);
       }
+      let musicIdx = -1;
+      if (settings.music.file) {
+        musicIdx = nextIdx++;
+        const mName = `music_${uid()}.bin`;
+        await ff.writeFile(mName, await fetchFile(settings.music.file));
+        if (settings.music.loop) args.push("-stream_loop", "-1");
+        args.push("-i", mName);
+      }
 
       // Build filter_complex
       let chain = `[0:v]${vf.length ? vf.join(",") : "null"}`;
@@ -600,24 +608,65 @@ const VideoEditor = () => {
         chain += `;[${label}][pip]overlay=(main_w-overlay_w)*${settings.pip.x / 100}:(main_h-overlay_h)*${settings.pip.y / 100}:shortest=1[vpip]`;
         label = "vpip";
       }
+      // Mask shapes (circle / rounded-rect) via geq alpha
+      if (settings.fx.mask === "circle") {
+        chain += `;[${label}]format=yuva420p,geq=lum='p(X,Y)':a='if(lte(hypot(X-W/2,Y-H/2),min(W,H)/2),255,0)'[vmask]`;
+        label = "vmask";
+      } else if (settings.fx.mask === "roundedrect") {
+        chain += `;[${label}]format=yuva420p,geq=lum='p(X,Y)':a='if(gt(min(min(X,W-X),min(Y,H-Y)),40),255,if(lte(hypot(max(0,40-min(X,W-X)),max(0,40-min(Y,H-Y))),40),255,0))'[vmask]`;
+        label = "vmask";
+      }
 
+      // Loop / boomerang on video stream
+      if (exportS.loopMode === "loop2" || exportS.loopMode === "loop3") {
+        const n = exportS.loopMode === "loop2" ? 1 : 2;
+        chain += `;[${label}]loop=loop=${n}:size=32767:start=0[vloop]`;
+        label = "vloop";
+      } else if (exportS.loopMode === "boomerang") {
+        chain += `;[${label}]split[vfwd][vrev];[vrev]reverse[vrevd];[vfwd][vrevd]concat=n=2:v=1:a=0[vbm]`;
+        label = "vbm";
+      }
 
       args.push("-filter_complex", chain, "-map", `[${label}]`);
-      if (settings.mute) args.push("-an");
-      else if (af.length) args.push("-map", "0:a?", "-af", af.join(","));
-      else args.push("-map", "0:a?");
+
+      // Audio mapping with optional music + ducking
+      const hasMusic = musicIdx > 0 && settings.music.file;
+      if (settings.mute && !hasMusic) {
+        args.push("-an");
+      } else if (hasMusic) {
+        // Build a separate -filter_complex addition for audio mix
+        const mainAf = settings.mute ? "anullsrc=r=44100:cl=stereo" : (af.length ? af.join(",") : "anull");
+        const mFade = `volume=${settings.music.volume.toFixed(2)},afade=t=in:st=0:d=${settings.music.fadeIn},afade=t=out:st=${Math.max(0, dur - settings.music.fadeOut).toFixed(2)}:d=${settings.music.fadeOut}`;
+        let aChain = "";
+        if (settings.mute) {
+          aChain = `;anullsrc=r=44100:cl=stereo:d=${dur.toFixed(2)}[a0];[${musicIdx}:a]${mFade}[amus];[a0][amus]amix=inputs=2:duration=first[aout]`;
+        } else if (settings.music.duck) {
+          aChain = `;[0:a]${mainAf}[a0];[${musicIdx}:a]${mFade}[amus];[amus][a0]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=400[ducked];[a0][ducked]amix=inputs=2:duration=first:weights=1 1[aout]`;
+        } else {
+          aChain = `;[0:a]${mainAf}[a0];[${musicIdx}:a]${mFade}[amus];[a0][amus]amix=inputs=2:duration=first:weights=1 0.8[aout]`;
+        }
+        // Append to the filter_complex value (last arg before -map [...])
+        const fcIdx = args.indexOf("-filter_complex");
+        args[fcIdx + 1] = args[fcIdx + 1] + aChain;
+        args.push("-map", "[aout]", "-shortest");
+      } else if (af.length) {
+        args.push("-map", "0:a?", "-af", af.join(","));
+      } else {
+        args.push("-map", "0:a?");
+      }
 
       if (ext === "mp4") {
         args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(exportS.crf));
-        if (!settings.mute) args.push("-c:a", "aac");
+        if (!(settings.mute && !hasMusic)) args.push("-c:a", "aac");
       } else {
         args.push("-c:v", "libvpx", "-b:v", "1M", "-crf", String(exportS.crf));
-        if (!settings.mute) args.push("-c:a", "libvorbis");
+        if (!(settings.mute && !hasMusic)) args.push("-c:a", "libvorbis");
       }
       args.push(out);
       await ff.exec(args);
       return { outName: out, mime: ext === "mp4" ? "video/mp4" : "video/webm" };
     });
+
 
   const doMerge = () =>
     run("Merging clips", async (ff) => {
