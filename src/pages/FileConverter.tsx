@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Progress } from "@/components/ui/progress";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { useDownloadWithAd } from "@/hooks/useDownloadWithAd";
+import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 /**
  * Universal File Converter — inspired by VERT (github.com/VERT-sh/VERT).
@@ -305,6 +307,7 @@ const FileConverter = () => {
   const [dragOver, setDragOver] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const downloadWithAd = useDownloadWithAd();
 
   // SEO
   useEffect(() => {
@@ -406,15 +409,17 @@ const FileConverter = () => {
   }, [jobs, runJob]);
 
   const downloadAll = () => {
-    jobs.forEach((j) => {
-      if (j.resultUrl) {
-        const a = document.createElement("a");
-        a.href = j.resultUrl;
-        a.download = j.resultName || "converted";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      }
+    downloadWithAd(() => {
+      jobs.forEach((j) => {
+        if (j.resultUrl) {
+          const a = document.createElement("a");
+          a.href = j.resultUrl;
+          a.download = j.resultName || "converted";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+      });
     });
   };
 
@@ -630,14 +635,14 @@ const FileConverter = () => {
                     {job.status === "done" && job.resultUrl ? (
                       <Button
                         size="sm"
-                        onClick={() => {
+                        onClick={() => downloadWithAd(() => {
                           const a = document.createElement("a");
                           a.href = job.resultUrl!;
                           a.download = job.resultName!;
                           document.body.appendChild(a);
                           a.click();
                           a.remove();
-                        }}
+                        })}
                       >
                         <Download className="w-4 h-4 mr-1" /> Save
                       </Button>
@@ -670,6 +675,7 @@ const FileConverter = () => {
                 </motion.div>
               );
             })}
+            {stats.done > 0 && <PostProcessAdCard className="mt-2" />}
           </div>
         )}
 

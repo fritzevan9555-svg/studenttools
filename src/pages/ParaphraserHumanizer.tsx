@@ -14,6 +14,8 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { extractTextFromFile, SUPPORTED_EXTS } from "@/lib/extractFileText";
+import { useDownloadWithAd } from "@/hooks/useDownloadWithAd";
+import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 const MAX_CHARS = 5000;
 
@@ -63,6 +65,7 @@ interface Stats {
 }
 
 export default function ParaphraserHumanizer() {
+  const downloadWithAd = useDownloadWithAd();
   const [text, setText] = useState("");
   const [output, setOutput] = useState("");
   const [stats, setStats] = useState<Stats | null>(null);
@@ -187,13 +190,15 @@ export default function ParaphraserHumanizer() {
 
   const downloadTxt = () => {
     if (!output) return;
-    const blob = new Blob([output], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "rewritten.txt";
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadWithAd(() => {
+      const blob = new Blob([output], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "rewritten.txt";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
   };
 
   const replaceOriginal = () => {
@@ -413,6 +418,8 @@ export default function ParaphraserHumanizer() {
             </div>
           </div>
         </section>
+
+        {output && <PostProcessAdCard className="mt-6" />}
 
         <p className="text-[11px] text-muted-foreground text-center mt-8 max-w-2xl mx-auto leading-relaxed">
           This tool rewrites your text using AI. It does not guarantee bypassing AI-detection systems.

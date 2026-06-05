@@ -27,6 +27,8 @@ import {
   formatFileSize,
 } from "@/lib/media-compress";
 import { toast } from "sonner";
+import { useDownloadWithAd } from "@/hooks/useDownloadWithAd";
+import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 interface Item {
   id: string;
@@ -41,6 +43,7 @@ interface Item {
 const uid = () => Math.random().toString(36).slice(2);
 
 export const ImageCompressor = () => {
+  const downloadWithAd = useDownloadWithAd();
   const [items, setItems] = useState<Item[]>([]);
   const [level, setLevel] = useState<CompressionLevel>("medium");
   const [customQuality, setCustomQuality] = useState(75);
@@ -173,10 +176,12 @@ export const ImageCompressor = () => {
 
   const downloadOne = (it: Item) => {
     if (!it.result) return;
-    const a = document.createElement("a");
-    a.href = it.result.url;
-    a.download = it.result.filename;
-    a.click();
+    downloadWithAd(() => {
+      const a = document.createElement("a");
+      a.href = it.result!.url;
+      a.download = it.result!.filename;
+      a.click();
+    });
   };
 
   const downloadZip = async () => {
@@ -188,11 +193,13 @@ export const ImageCompressor = () => {
     }
     const blob = await zip.generateAsync({ type: "blob" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "compressed-images.zip";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadWithAd(() => {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "compressed-images.zip";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
   };
 
   const totals = useMemo(() => {
@@ -429,6 +436,7 @@ export const ImageCompressor = () => {
               onFiles={addFiles}
             />
 
+            {allDone && <PostProcessAdCard />}
             {allDone && items.length > 1 && (
               <div className="rounded-2xl border bg-card/60 p-4 flex items-center justify-between gap-3 flex-wrap">
                 <div>

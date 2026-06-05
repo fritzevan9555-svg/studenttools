@@ -44,6 +44,8 @@ import {
   canEncodeAudio,
 } from "mediabunny";
 import { toast } from "sonner";
+import { useDownloadWithAd } from "@/hooks/useDownloadWithAd";
+import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 type ResolutionPreset = "original" | "1080" | "720" | "480" | "360";
 type OutputChoice = "auto" | "mp4" | "webm";
@@ -98,6 +100,7 @@ function autoVideoBitrate(
 }
 
 export const VideoCompressor = () => {
+  const downloadWithAd = useDownloadWithAd();
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -721,11 +724,19 @@ export const VideoCompressor = () => {
                   controls
                   className="w-full rounded-lg bg-black max-h-[360px]"
                 />
-                <Button asChild>
-                  <a href={result.url} download={result.filename}>
-                    <Download className="w-4 h-4 mr-2" /> Download {result.filename}
-                  </a>
+                <Button
+                  onClick={() => downloadWithAd(() => {
+                    const a = document.createElement("a");
+                    a.href = result.url;
+                    a.download = result.filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                  })}
+                >
+                  <Download className="w-4 h-4 mr-2" /> Download {result.filename}
                 </Button>
+                <PostProcessAdCard />
               </div>
             )}
 

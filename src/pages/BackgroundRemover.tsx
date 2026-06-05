@@ -6,6 +6,8 @@ import { removeBackground } from "@imgly/background-removal";
 import JSZip from "jszip";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { useDownloadWithAd } from "@/hooks/useDownloadWithAd";
+import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 const MAX_BYTES = 25 * 1024 * 1024;
 const ACCEPTED = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
@@ -26,6 +28,7 @@ interface Item {
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 const BackgroundRemover = () => {
+  const downloadWithAd = useDownloadWithAd();
   const [items, setItems] = useState<Item[]>([]);
   const [running, setRunning] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -125,12 +128,14 @@ const BackgroundRemover = () => {
 
   const downloadOne = async (item: Item) => {
     if (!item.resultUrl) return;
-    const a = document.createElement("a");
-    a.href = item.resultUrl;
-    a.download = `${item.name.replace(/\.[^.]+$/, "")}-nobg.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    downloadWithAd(() => {
+      const a = document.createElement("a");
+      a.href = item.resultUrl!;
+      a.download = `${item.name.replace(/\.[^.]+$/, "")}-nobg.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
   };
 
   const downloadZip = async () => {
@@ -144,13 +149,15 @@ const BackgroundRemover = () => {
     }
     const out = await zip.generateAsync({ type: "blob" });
     const url = URL.createObjectURL(out);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "backgrounds-removed.zip";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadWithAd(() => {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "backgrounds-removed.zip";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
   };
 
   const onDrop = (e: React.DragEvent) => {
@@ -308,6 +315,8 @@ const BackgroundRemover = () => {
             ))}
           </div>
         )}
+
+        {doneCount > 0 && <PostProcessAdCard className="mt-6" />}
 
         <p className="text-center text-xs text-muted-foreground mt-8">
           Powered by an on-device AI model (~40 MB, cached after first use). Your images never leave your browser.

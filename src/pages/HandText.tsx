@@ -64,6 +64,8 @@ import {
   saveFont,
   StoredFont,
 } from "@/lib/customFontStore";
+import { useDownloadWithAd } from "@/hooks/useDownloadWithAd";
+import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 const SAMPLE_TEXT = `Dear Friend,
 
@@ -85,6 +87,7 @@ const DEFAULT_PAPER: PaperSettings = {
 };
 
 const HandText = () => {
+  const downloadWithAd = useDownloadWithAd();
   const [text, setText] = useState(SAMPLE_TEXT);
   const [paper, setPaper] = useState<PaperSettings>(DEFAULT_PAPER);
   const [style, setStyle] = useState<StyleSettings>({ fontFamily: "Caveat" });
@@ -199,8 +202,13 @@ const HandText = () => {
     setRendering(true);
     try {
       const res = renderHandwriting({ ...renderOpts, scale: exportScale });
-      await exportPagesAsPNG(res.pages, "handtext");
-      toast.success("PNG exported");
+      await new Promise<void>((resolve) => {
+        downloadWithAd(async () => {
+          await exportPagesAsPNG(res.pages, "handtext");
+          toast.success("PNG exported");
+          resolve();
+        });
+      });
     } finally {
       setRendering(false);
     }
@@ -210,8 +218,13 @@ const HandText = () => {
     setRendering(true);
     try {
       const res = renderHandwriting({ ...renderOpts, scale: exportScale });
-      await exportPagesAsPDF(res.pages, "handtext");
-      toast.success("PDF exported");
+      await new Promise<void>((resolve) => {
+        downloadWithAd(async () => {
+          await exportPagesAsPDF(res.pages, "handtext");
+          toast.success("PDF exported");
+          resolve();
+        });
+      });
     } finally {
       setRendering(false);
     }
@@ -458,6 +471,7 @@ const HandText = () => {
                 <FileText className="w-4 h-4" /> PDF
               </Button>
             </div>
+            <PostProcessAdCard />
           </Section>
         </aside>
 
