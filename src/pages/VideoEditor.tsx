@@ -52,8 +52,8 @@ type ProFx = {
 
 type CreativeFx = {
   kenBurns: "off" | "zoomin" | "zoomout" | "panleft" | "panright";
-  mirror: "off" | "h" | "v";
-  kaleido: boolean;
+  mirror: "off" | "h" | "v" | "both";
+  edges: boolean;            // edgedetect artistic
   pixelate: number;          // 0..40 pixel size
   curves: "none" | "negative" | "vintage" | "lighter" | "darker" | "increase_contrast" | "color_negative";
   mask: "none" | "circle" | "roundedrect";
