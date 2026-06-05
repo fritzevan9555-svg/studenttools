@@ -4,6 +4,7 @@ import {
   ArrowLeft, Upload, Scissors, Layers, Type, Image as ImageIcon, RotateCw, Gauge,
   VolumeX, Download, Loader2, Trash2, Plus, Film, Sparkles, Subtitles,
   Music, MonitorUp, Undo2, Redo2, Save, X, Eraser, Keyboard, FileDown, FileUp,
+  Wand2, PictureInPicture2, AudioWaveform,
 } from "lucide-react";
 import { fetchFile } from "@ffmpeg/util";
 import { getFFmpeg } from "@/lib/ffmpeg-loader";
@@ -33,8 +34,31 @@ type TextOverlay = {
 };
 
 type ImageOverlay = { file: File; x: number; y: number; width: number } | null;
+type PipOverlay = { file: File; x: number; y: number; width: number; opacity: number } | null;
 
 type ChromaKey = { on: boolean; color: string; similarity: number; blend: number; bg: string };
+
+type ProFx = {
+  gamma: number;          // 0.5 - 2.0 (1 = neutral)
+  temperature: number;    // -100..100 (cool..warm)
+  tint: number;           // -100..100 (green..magenta)
+  vibrance: number;       // 0..2 (extra saturation on muted colors via saturation pre-scale)
+  grain: number;          // 0..50 noise strength
+  stabilize: boolean;     // deshake
+  motionBlur: number;     // 0..8 tmix frames
+  interpolate: boolean;   // minterpolate (smooth slow-mo)
+  timecode: boolean;      // burn-in HH:MM:SS
+};
+
+type AudioFx = {
+  eqLow: number;     // dB -12..12
+  eqMid: number;     // dB
+  eqHigh: number;    // dB
+  compress: boolean; // acompressor
+  limiter: boolean;  // alimiter
+  bass: number;      // bass=g
+  treble: number;    // treble=g
+};
 
 type Settings = {
   trimStart: number; trimEnd: number;
@@ -47,13 +71,24 @@ type Settings = {
   volume: number; fadeIn: number; fadeOut: number; denoise: boolean;
   texts: TextOverlay[];
   image: ImageOverlay;
+  pip: PipOverlay;
   subs: SrtCue[]; subStyle: { fontSize: number; color: string; y: number };
+  pro: ProFx;
+  afx: AudioFx;
 };
 
 type ExportSettings = {
   resolution: "source" | "480p" | "720p" | "1080p" | "4k";
   format: "mp4" | "webm";
   crf: number;
+};
+
+const DEF_PRO: ProFx = {
+  gamma: 1, temperature: 0, tint: 0, vibrance: 1,
+  grain: 0, stabilize: false, motionBlur: 0, interpolate: false, timecode: false,
+};
+const DEF_AFX: AudioFx = {
+  eqLow: 0, eqMid: 0, eqHigh: 0, compress: false, limiter: false, bass: 0, treble: 0,
 };
 
 const DEF: Settings = {
@@ -65,8 +100,9 @@ const DEF: Settings = {
   hue: 0, reverse: false,
   chromaKey: { on: false, color: "#00ff00", similarity: 0.2, blend: 0.1, bg: "#000000" },
   volume: 1, fadeIn: 0, fadeOut: 0, denoise: false,
-  texts: [], image: null,
+  texts: [], image: null, pip: null,
   subs: [], subStyle: { fontSize: 36, color: "#ffffff", y: 88 },
+  pro: DEF_PRO, afx: DEF_AFX,
 };
 
 const DEF_EXPORT: ExportSettings = { resolution: "source", format: "mp4", crf: 23 };
@@ -126,18 +162,44 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
   else if (s.rotate === 180) vf.push("transpose=1,transpose=1");
   else if (s.rotate === 270) vf.push("transpose=2");
 
-  vf.push(`eq=brightness=${s.brightness.toFixed(2)}:contrast=${s.contrast.toFixed(2)}:saturation=${s.saturation.toFixed(2)}`);
+  // Stabilization (single-pass deshake — quick & cheap)
+  if (s.pro.stabilize) vf.push("deshake");
+
+  // Color: combine eq (brightness/contrast/sat/gamma) + optional temperature/tint via colorbalance
+  const sat = (s.saturation * Math.max(0.1, s.pro.vibrance)).toFixed(2);
+  vf.push(`eq=brightness=${s.brightness.toFixed(2)}:contrast=${s.contrast.toFixed(2)}:saturation=${sat}:gamma=${s.pro.gamma.toFixed(2)}`);
+  if (s.pro.temperature !== 0 || s.pro.tint !== 0) {
+    const rs = (s.pro.temperature / 200).toFixed(3);   // warm → +red
+    const bs = (-s.pro.temperature / 200).toFixed(3);  // warm → -blue
+    const gs = (s.pro.tint / 200).toFixed(3);          // +tint → +green
+    vf.push(`colorbalance=rs=${rs}:gs=${gs}:bs=${bs}`);
+  }
   if (s.hue !== 0) vf.push(`hue=h=${s.hue}`);
   if (s.blur > 0) vf.push(`boxblur=${s.blur}:${s.blur}`);
   if (s.sharpen > 0) vf.push(`unsharp=5:5:${s.sharpen.toFixed(2)}:5:5:0`);
+  if (s.pro.grain > 0) vf.push(`noise=alls=${s.pro.grain}:allf=t`);
   if (s.vignette) vf.push("vignette=PI/4");
 
-  // LUT - written into memfs as 'lut.cube' if present
-  // The caller decides whether to inject this filter (we mark it with placeholder)
-  // (handled in doExport directly)
+  // Motion blur via frame mix
+  if (s.pro.motionBlur > 0) {
+    const f = Math.min(8, Math.max(2, s.pro.motionBlur));
+    const weights = Array(f).fill(1).join(" ");
+    vf.push(`tmix=frames=${f}:weights=${weights}`);
+  }
+
+  // Smooth slow-motion via optical-flow interpolation (only when slowing down)
+  if (s.pro.interpolate && s.speed < 1) {
+    vf.push(`minterpolate=fps=60:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`);
+  }
 
   if (s.reverse) vf.push("reverse");
   if (s.speed !== 1) vf.push(`setpts=${(1 / s.speed).toFixed(4)}*PTS`);
+
+  // Timecode burn-in (after speed so it shows clip time)
+  if (s.pro.timecode) {
+    vf.push(`drawtext=fontfile=font.ttf:timecode='00\\:00\\:00\\:00':rate=25:fontcolor=white:fontsize=24:box=1:boxcolor=black@0.5:boxborderw=6:x=20:y=20`);
+  }
+
 
   const res = RES_MAP[exp.resolution];
   if (res) vf.push(`scale=${res}:force_original_aspect_ratio=decrease,pad=${res}:(ow-iw)/2:(oh-ih)/2`);
@@ -197,6 +259,14 @@ const buildAfList = (s: Settings): string[] => {
   const af: string[] = [];
   if (s.mute) return af;
   if (s.denoise) af.push("afftdn=nr=12:nf=-25");
+  // 3-band EQ via equalizer biquads
+  if (s.afx.eqLow !== 0) af.push(`equalizer=f=100:width_type=o:width=2:g=${s.afx.eqLow}`);
+  if (s.afx.eqMid !== 0) af.push(`equalizer=f=1000:width_type=o:width=2:g=${s.afx.eqMid}`);
+  if (s.afx.eqHigh !== 0) af.push(`equalizer=f=8000:width_type=o:width=2:g=${s.afx.eqHigh}`);
+  if (s.afx.bass !== 0) af.push(`bass=g=${s.afx.bass}`);
+  if (s.afx.treble !== 0) af.push(`treble=g=${s.afx.treble}`);
+  if (s.afx.compress) af.push("acompressor=threshold=-18dB:ratio=4:attack=20:release=250:makeup=4");
+  if (s.afx.limiter) af.push("alimiter=limit=0.95");
   if (s.volume !== 1) af.push(`volume=${s.volume.toFixed(2)}`);
   if (s.fadeIn > 0) af.push(`afade=t=in:st=0:d=${s.fadeIn}`);
   if (s.fadeOut > 0) {
@@ -243,6 +313,7 @@ const VideoEditor = () => {
   const srtRef = useRef<HTMLInputElement>(null);
   const lutRef = useRef<HTMLInputElement>(null);
   const projRef = useRef<HTMLInputElement>(null);
+  const pipRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -426,12 +497,20 @@ const VideoEditor = () => {
       const dur = (settings.trimEnd - settings.trimStart) / settings.speed;
       args.push("-ss", String(settings.trimStart), "-to", String(settings.trimEnd), "-i", inName);
 
+      let nextIdx = 1;
       let imgIdx = -1;
       if (settings.image) {
-        imgIdx = 1;
+        imgIdx = nextIdx++;
         const imgName = `ovl_${uid()}.png`;
         await ff.writeFile(imgName, await fetchFile(settings.image.file));
         args.push("-i", imgName);
+      }
+      let pipIdx = -1;
+      if (settings.pip) {
+        pipIdx = nextIdx++;
+        const pipName = `pip_${uid()}.mp4`;
+        await ff.writeFile(pipName, await fetchFile(settings.pip.file));
+        args.push("-i", pipName);
       }
 
       // Build filter_complex
@@ -450,6 +529,13 @@ const VideoEditor = () => {
         chain += `;[${label}][ovl]overlay=(main_w-overlay_w)*${settings.image.x / 100}:(main_h-overlay_h)*${settings.image.y / 100}[vimg]`;
         label = "vimg";
       }
+      if (pipIdx > 0 && settings.pip) {
+        const op = settings.pip.opacity.toFixed(2);
+        chain += `;[${pipIdx}:v]scale=iw*${settings.pip.width / 100}:-1,format=yuva420p,colorchannelmixer=aa=${op}[pip]`;
+        chain += `;[${label}][pip]overlay=(main_w-overlay_w)*${settings.pip.x / 100}:(main_h-overlay_h)*${settings.pip.y / 100}:shortest=1[vpip]`;
+        label = "vpip";
+      }
+
 
       args.push("-filter_complex", chain, "-map", `[${label}]`);
       if (settings.mute) args.push("-an");
@@ -538,6 +624,19 @@ const VideoEditor = () => {
         out,
       ]);
       return { outName: out, mime: "image/gif", downloadName: out };
+    });
+
+  const doWaveform = () =>
+    run("Rendering waveform", async (ff) => {
+      const inName = `in_${uid()}.mp4`;
+      await ff.writeFile(inName, await fetchFile(active.file));
+      const out = `waveform_${uid()}.png`;
+      await ff.exec([
+        "-i", inName,
+        "-filter_complex", "[0:a]showwavespic=s=1280x320:colors=0x6366f1[v]",
+        "-map", "[v]", "-frames:v", "1", out,
+      ]);
+      return { outName: out, mime: "image/png", downloadName: out };
     });
 
   // --- Screen recording ---
@@ -834,6 +933,8 @@ const VideoEditor = () => {
                 <TabsTrigger value="text"><Type className="w-4 h-4 mr-1" />Text</TabsTrigger>
                 <TabsTrigger value="subs"><Subtitles className="w-4 h-4 mr-1" />Subs</TabsTrigger>
                 <TabsTrigger value="image"><ImageIcon className="w-4 h-4 mr-1" />Image</TabsTrigger>
+                <TabsTrigger value="pip"><PictureInPicture2 className="w-4 h-4 mr-1" />PiP</TabsTrigger>
+                <TabsTrigger value="pro"><Wand2 className="w-4 h-4 mr-1" />Pro</TabsTrigger>
                 <TabsTrigger value="export"><Download className="w-4 h-4 mr-1" />Export</TabsTrigger>
               </TabsList>
 
@@ -1094,7 +1195,86 @@ const VideoEditor = () => {
                 )}
               </TabsContent>
 
-              {/* EXPORT */}
+              {/* PIP */}
+              <TabsContent value="pip" className="rounded-2xl border bg-card/50 p-5 mt-4 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" onClick={() => pipRef.current?.click()}>
+                    <PictureInPicture2 className="w-4 h-4" /> {settings.pip ? settings.pip.file.name : "Pick PiP video"}
+                  </Button>
+                  {settings.pip && <Button variant="ghost" size="sm" onClick={() => update({ pip: null })}>Remove</Button>}
+                  <input ref={pipRef} type="file" accept="video/*" className="hidden"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) update({ pip: { file: f, x: 95, y: 5, width: 25, opacity: 1 } }); e.target.value = ""; }} />
+                </div>
+                {settings.pip && (
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div><Label>X: {settings.pip.x}%</Label><Slider min={0} max={100} step={1} value={[settings.pip.x]} onValueChange={(v) => update({ pip: { ...settings.pip!, x: v[0] } })} /></div>
+                    <div><Label>Y: {settings.pip.y}%</Label><Slider min={0} max={100} step={1} value={[settings.pip.y]} onValueChange={(v) => update({ pip: { ...settings.pip!, y: v[0] } })} /></div>
+                    <div><Label>Width: {settings.pip.width}%</Label><Slider min={10} max={80} step={1} value={[settings.pip.width]} onValueChange={(v) => update({ pip: { ...settings.pip!, width: v[0] } })} /></div>
+                    <div><Label>Opacity: {Math.round(settings.pip.opacity * 100)}%</Label><Slider min={0.1} max={1} step={0.05} value={[settings.pip.opacity]} onValueChange={(v) => update({ pip: { ...settings.pip!, opacity: v[0] } })} /></div>
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">Overlays a second video (reactions, webcam, etc.) on top of the main clip.</p>
+              </TabsContent>
+
+              {/* PRO */}
+              <TabsContent value="pro" className="rounded-2xl border bg-card/50 p-5 mt-4 space-y-5">
+                <div className="grid sm:grid-cols-2 gap-5">
+                  <div><Label>Gamma: {settings.pro.gamma.toFixed(2)}</Label>
+                    <Slider min={0.5} max={2} step={0.05} value={[settings.pro.gamma]} onValueChange={(v) => update({ pro: { ...settings.pro, gamma: v[0] } })} /></div>
+                  <div><Label>Vibrance: {settings.pro.vibrance.toFixed(2)}×</Label>
+                    <Slider min={0.5} max={2} step={0.05} value={[settings.pro.vibrance]} onValueChange={(v) => update({ pro: { ...settings.pro, vibrance: v[0] } })} /></div>
+                  <div><Label>Temperature: {settings.pro.temperature > 0 ? "+" : ""}{settings.pro.temperature} (cool↔warm)</Label>
+                    <Slider min={-100} max={100} step={5} value={[settings.pro.temperature]} onValueChange={(v) => update({ pro: { ...settings.pro, temperature: v[0] } })} /></div>
+                  <div><Label>Tint: {settings.pro.tint > 0 ? "+" : ""}{settings.pro.tint} (green↔magenta)</Label>
+                    <Slider min={-100} max={100} step={5} value={[settings.pro.tint]} onValueChange={(v) => update({ pro: { ...settings.pro, tint: v[0] } })} /></div>
+                  <div><Label>Film grain: {settings.pro.grain}</Label>
+                    <Slider min={0} max={50} step={1} value={[settings.pro.grain]} onValueChange={(v) => update({ pro: { ...settings.pro, grain: v[0] } })} /></div>
+                  <div><Label>Motion blur: {settings.pro.motionBlur} frames</Label>
+                    <Slider min={0} max={8} step={1} value={[settings.pro.motionBlur]} onValueChange={(v) => update({ pro: { ...settings.pro, motionBlur: v[0] } })} /></div>
+                </div>
+                <div className="flex flex-wrap gap-2 border-t pt-3">
+                  <Button size="sm" variant={settings.pro.stabilize ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, stabilize: !settings.pro.stabilize } })}>
+                    Stabilize {settings.pro.stabilize ? "on" : "off"}
+                  </Button>
+                  <Button size="sm" variant={settings.pro.interpolate ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, interpolate: !settings.pro.interpolate } })}>
+                    Smooth slow-mo {settings.pro.interpolate ? "on" : "off"}
+                  </Button>
+                  <Button size="sm" variant={settings.pro.timecode ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, timecode: !settings.pro.timecode } })}>
+                    Timecode {settings.pro.timecode ? "on" : "off"}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => update({ pro: DEF_PRO })}>Reset</Button>
+                </div>
+                <div className="border-t pt-3">
+                  <h4 className="text-sm font-medium mb-3 flex items-center gap-1.5"><Music className="w-4 h-4" /> Audio EQ &amp; Dynamics</h4>
+                  <div className="grid sm:grid-cols-3 gap-4">
+                    <div><Label className="text-xs">Low: {settings.afx.eqLow > 0 ? "+" : ""}{settings.afx.eqLow} dB</Label>
+                      <Slider min={-12} max={12} step={1} value={[settings.afx.eqLow]} onValueChange={(v) => update({ afx: { ...settings.afx, eqLow: v[0] } })} /></div>
+                    <div><Label className="text-xs">Mid: {settings.afx.eqMid > 0 ? "+" : ""}{settings.afx.eqMid} dB</Label>
+                      <Slider min={-12} max={12} step={1} value={[settings.afx.eqMid]} onValueChange={(v) => update({ afx: { ...settings.afx, eqMid: v[0] } })} /></div>
+                    <div><Label className="text-xs">High: {settings.afx.eqHigh > 0 ? "+" : ""}{settings.afx.eqHigh} dB</Label>
+                      <Slider min={-12} max={12} step={1} value={[settings.afx.eqHigh]} onValueChange={(v) => update({ afx: { ...settings.afx, eqHigh: v[0] } })} /></div>
+                    <div><Label className="text-xs">Bass shelf: {settings.afx.bass} dB</Label>
+                      <Slider min={-12} max={12} step={1} value={[settings.afx.bass]} onValueChange={(v) => update({ afx: { ...settings.afx, bass: v[0] } })} /></div>
+                    <div><Label className="text-xs">Treble shelf: {settings.afx.treble} dB</Label>
+                      <Slider min={-12} max={12} step={1} value={[settings.afx.treble]} onValueChange={(v) => update({ afx: { ...settings.afx, treble: v[0] } })} /></div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    <Button size="sm" variant={settings.afx.compress ? "default" : "outline"} onClick={() => update({ afx: { ...settings.afx, compress: !settings.afx.compress } })}>
+                      Compressor {settings.afx.compress ? "on" : "off"}
+                    </Button>
+                    <Button size="sm" variant={settings.afx.limiter ? "default" : "outline"} onClick={() => update({ afx: { ...settings.afx, limiter: !settings.afx.limiter } })}>
+                      Limiter {settings.afx.limiter ? "on" : "off"}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => doWaveform()} disabled={busy}>
+                      <AudioWaveform className="w-4 h-4" /> Export waveform PNG
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => update({ afx: DEF_AFX })}>Reset audio</Button>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Stabilize uses single-pass deshake. Smooth slow-mo only kicks in when Speed &lt; 1×. Motion blur and interpolation are CPU-heavy — keep clips short.
+                </p>
+              </TabsContent>
               <TabsContent value="export" className="rounded-2xl border bg-card/50 p-5 mt-4 space-y-5">
                 <div className="grid sm:grid-cols-3 gap-4">
                   <div>
