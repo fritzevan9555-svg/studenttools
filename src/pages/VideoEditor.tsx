@@ -136,7 +136,7 @@ const DEF: Settings = {
   pro: DEF_PRO, afx: DEF_AFX, fx: DEF_FX, music: DEF_MUSIC,
 };
 
-const DEF_EXPORT: ExportSettings = { resolution: "source", format: "mp4", crf: 23 };
+const DEF_EXPORT: ExportSettings = { resolution: "source", format: "mp4", crf: 23, loopMode: "none" };
 
 const RES_MAP: Record<ExportSettings["resolution"], string | null> = {
   source: null, "480p": "854:480", "720p": "1280:720",
