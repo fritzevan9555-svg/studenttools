@@ -856,7 +856,71 @@ const VideoEditor = () => {
     }
   };
 
+  // ----- Live Preview (CSS-based, instant feedback) -----------------------
+  const imageOverlayUrl = useMemo(
+    () => (settings.image ? URL.createObjectURL(settings.image.file) : null),
+    [settings.image?.file],
+  );
+  const pipOverlayUrl = useMemo(
+    () => (settings.pip ? URL.createObjectURL(settings.pip.file) : null),
+    [settings.pip?.file],
+  );
+  useEffect(() => () => { if (imageOverlayUrl) URL.revokeObjectURL(imageOverlayUrl); }, [imageOverlayUrl]);
+  useEffect(() => () => { if (pipOverlayUrl) URL.revokeObjectURL(pipOverlayUrl); }, [pipOverlayUrl]);
+
+  const previewFilter = useMemo(() => {
+    const parts: string[] = [];
+    parts.push(`brightness(${(1 + settings.brightness).toFixed(2)})`);
+    parts.push(`contrast(${settings.contrast.toFixed(2)})`);
+    parts.push(`saturate(${(settings.saturation * Math.max(0.1, settings.pro.vibrance)).toFixed(2)})`);
+    if (settings.hue) parts.push(`hue-rotate(${settings.hue}deg)`);
+    if (settings.blur > 0) parts.push(`blur(${settings.blur}px)`);
+    if (settings.fx.curves === "negative" || settings.fx.curves === "color_negative") parts.push("invert(1)");
+    if (settings.fx.edges) parts.push("grayscale(1) contrast(2)");
+    return parts.join(" ");
+  }, [settings.brightness, settings.contrast, settings.saturation, settings.pro.vibrance, settings.hue, settings.blur, settings.fx.curves, settings.fx.edges]);
+
+  const previewTransform = useMemo(() => {
+    const t: string[] = [];
+    if (settings.rotate) t.push(`rotate(${settings.rotate}deg)`);
+    const sx = settings.fx.mirror === "h" || settings.fx.mirror === "both" ? -1 : 1;
+    const sy = settings.fx.mirror === "v" || settings.fx.mirror === "both" ? -1 : 1;
+    if (sx !== 1 || sy !== 1) t.push(`scale(${sx}, ${sy})`);
+    return t.join(" ");
+  }, [settings.rotate, settings.fx.mirror]);
+
+  const previewClip = useMemo<React.CSSProperties>(() => {
+    if (settings.cropOn) {
+      const { x, y, w, h } = settings.crop;
+      return { clipPath: `inset(${y}% ${100 - x - w}% ${100 - y - h}% ${x}%)` };
+    }
+    if (settings.fx.mask === "circle") return { clipPath: "circle(50% at 50% 50%)" };
+    if (settings.fx.mask === "roundedrect") return { borderRadius: 28 };
+    return {};
+  }, [settings.cropOn, settings.crop, settings.fx.mask]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.playbackRate = Math.max(0.25, Math.min(4, settings.speed));
+    v.muted = settings.mute;
+  }, [settings.speed, settings.mute, active?.id]);
+
+  const [previewTime, setPreviewTime] = useState(0);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onTime = () => {
+      setPreviewTime(v.currentTime);
+      if (v.currentTime < settings.trimStart) v.currentTime = settings.trimStart;
+      else if (v.currentTime > settings.trimEnd) { v.currentTime = settings.trimStart; v.pause(); }
+    };
+    v.addEventListener("timeupdate", onTime);
+    return () => v.removeEventListener("timeupdate", onTime);
+  }, [settings.trimStart, settings.trimEnd, active?.id]);
+
   // ----- UI ----------------------------------------------------------------
+
 
   return (
     <div className="min-h-screen">
@@ -921,13 +985,94 @@ const VideoEditor = () => {
 
             {active && (
               <div className="rounded-2xl border bg-card/50 overflow-hidden">
-                <video ref={videoRef} src={active.url} controls className="w-full max-h-[480px] bg-black" />
-                <div className="p-3 text-xs text-muted-foreground flex justify-between">
+                <div className="relative bg-black w-full" style={{ maxHeight: 480 }}>
+                  <div className="relative w-full" style={previewClip}>
+                    <video
+                      ref={videoRef}
+                      src={active.url}
+                      controls
+                      playsInline
+                      className="w-full max-h-[480px] bg-black block"
+                      style={{
+                        filter: previewFilter,
+                        transform: previewTransform,
+                        transformOrigin: "center center",
+                      }}
+                    />
+                    {settings.vignette && (
+                      <div
+                        className="pointer-events-none absolute inset-0"
+                        style={{ boxShadow: "inset 0 0 120px 40px rgba(0,0,0,0.75)" }}
+                      />
+                    )}
+                    {imageOverlayUrl && settings.image && (
+                      <img
+                        src={imageOverlayUrl}
+                        alt=""
+                        className="pointer-events-none absolute"
+                        style={{
+                          left: `${settings.image.x}%`,
+                          top: `${settings.image.y}%`,
+                          width: `${settings.image.width}%`,
+                          transform: "translate(-50%, -50%)",
+                        }}
+                      />
+                    )}
+                    {pipOverlayUrl && settings.pip && (
+                      <video
+                        src={pipOverlayUrl}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className="pointer-events-none absolute"
+                        style={{
+                          left: `${settings.pip.x}%`,
+                          top: `${settings.pip.y}%`,
+                          width: `${settings.pip.width}%`,
+                          opacity: settings.pip.opacity,
+                          transform: "translate(-50%, -50%)",
+                        }}
+                      />
+                    )}
+                    {settings.texts.map((t) => {
+                      const visible = previewTime >= t.start && previewTime <= t.end;
+                      if (!visible) return null;
+                      return (
+                        <div
+                          key={t.id}
+                          className="pointer-events-none absolute"
+                          style={{
+                            left: `${t.x}%`,
+                            top: `${t.y}%`,
+                            transform: "translate(-50%, -50%)",
+                            color: t.color,
+                            fontSize: `${t.fontSize / 2}px`,
+                            fontWeight: 700,
+                            textShadow: t.shadow ? "2px 2px 6px rgba(0,0,0,0.7)" : undefined,
+                            WebkitTextStroke: t.outlineWidth ? `${t.outlineWidth}px ${t.outlineColor}` : undefined,
+                            whiteSpace: "pre",
+                          }}
+                        >
+                          {t.text}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="p-3 text-xs text-muted-foreground flex justify-between items-center gap-2">
                   <span className="truncate pr-2">{active.file.name} · {active.width}×{active.height}</span>
-                  <span>{fmt(active.duration)}</span>
+                  <span className="shrink-0">
+                    <span className="text-primary">{fmt(previewTime)}</span> / {fmt(active.duration)}
+                    <span className="ml-2 opacity-60">trim {fmt(settings.trimStart)}–{fmt(settings.trimEnd)}</span>
+                  </span>
+                </div>
+                <div className="px-3 pb-3 text-[10px] uppercase tracking-wide text-muted-foreground/70">
+                  Live preview · color, blur, crop, rotate, mirror, overlays & text shown in real time
                 </div>
               </div>
             )}
+
 
             {resultUrl && (
               <div className="rounded-2xl border-2 border-primary/30 bg-primary/5 overflow-hidden">
