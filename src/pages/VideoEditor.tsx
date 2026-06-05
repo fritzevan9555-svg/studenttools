@@ -1534,6 +1534,18 @@ const VideoEditor = () => {
                     <p className="text-xs text-muted-foreground mt-1">Lower = higher quality, larger file.</p>
                   </div>
                 </div>
+                <div>
+                  <Label className="flex items-center gap-1.5"><Repeat className="w-4 h-4" />Loop / boomerang</Label>
+                  <Select value={exportS.loopMode} onValueChange={(v) => setExportS({ ...exportS, loopMode: v as any })}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Off (play once)</SelectItem>
+                      <SelectItem value="loop2">Loop 2× (play twice)</SelectItem>
+                      <SelectItem value="loop3">Loop 3× (play 3 times)</SelectItem>
+                      <SelectItem value="boomerang">Boomerang (forward + reverse)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <Button onClick={doExport} disabled={busy} size="lg" className="w-full">
                   <Download className="w-4 h-4" /> Render &amp; download
                 </Button>
