@@ -206,10 +206,33 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
     vf.push(`colorbalance=rs=${rs}:gs=${gs}:bs=${bs}`);
   }
   if (s.hue !== 0) vf.push(`hue=h=${s.hue}`);
+
+  // Curves preset
+  if (s.fx.curves !== "none") vf.push(`curves=preset=${s.fx.curves}`);
+
+  // Creative geometry
+  if (s.fx.mirror === "h") vf.push("hflip");
+  else if (s.fx.mirror === "v") vf.push("vflip");
+  if (s.fx.kaleido) vf.push("split[a][b];[b]hflip[bf];[a][bf]hstack");
+  if (s.fx.pixelate > 0) {
+    const p = s.fx.pixelate;
+    vf.push(`scale=iw/${p}:ih/${p},scale=iw*${p}:ih*${p}:flags=neighbor`);
+  }
+
   if (s.blur > 0) vf.push(`boxblur=${s.blur}:${s.blur}`);
   if (s.sharpen > 0) vf.push(`unsharp=5:5:${s.sharpen.toFixed(2)}:5:5:0`);
   if (s.pro.grain > 0) vf.push(`noise=alls=${s.pro.grain}:allf=t`);
   if (s.vignette) vf.push("vignette=PI/4");
+
+  // Ken Burns / zoompan — clip-duration based
+  if (s.fx.kenBurns !== "off") {
+    const durF = Math.max(1, Math.round(((s.trimEnd - s.trimStart) / Math.max(0.1, s.speed)) * 25));
+    if (s.fx.kenBurns === "zoomin")  vf.push(`zoompan=z='min(zoom+0.0015,1.5)':d=${durF}:s=1280x720:fps=25`);
+    if (s.fx.kenBurns === "zoomout") vf.push(`zoompan=z='if(eq(on,0),1.5,max(1.001,zoom-0.0015))':d=${durF}:s=1280x720:fps=25`);
+    if (s.fx.kenBurns === "panleft") vf.push(`zoompan=z=1.3:x='iw*0.3-(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=1280x720:fps=25`);
+    if (s.fx.kenBurns === "panright")vf.push(`zoompan=z=1.3:x='(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=1280x720:fps=25`);
+  }
+
 
   // Motion blur via frame mix
   if (s.pro.motionBlur > 0) {
