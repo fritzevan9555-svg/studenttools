@@ -236,15 +236,13 @@ const Home = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 1.4 }}
-            className="flex flex-wrap justify-center gap-x-8 gap-y-3 pt-10 text-xs text-muted-foreground"
+            className="flex justify-center pt-10 text-xs text-muted-foreground"
           >
-            {STATS.map((s) => (
-              <div key={s.label} className="flex items-center gap-2">
-                <span className="text-foreground font-semibold text-base">{s.value}</span>
-                <span className="uppercase tracking-[0.2em]">{s.label}</span>
-              </div>
-            ))}
+            <p className="uppercase tracking-[0.2em]">
+              We use ads to support our operations
+            </p>
           </motion.div>
+
 
           <div className="luxury-divider mx-auto max-w-xs mt-10" />
         </motion.section>
