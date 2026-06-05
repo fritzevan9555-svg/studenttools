@@ -335,6 +335,7 @@ const Home = () => {
             <span className="font-semibold text-foreground">StudentTools</span>
           </div>
           <p className="tracking-[0.2em] uppercase">Free tools for students · Built with care</p>
+          <p className="mt-2 text-[10px] tracking-widest uppercase opacity-60">Supported by ads</p>
         </footer>
       </main>
 

@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { ArrowLeft, AlertCircle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 interface Props {
   title: string;
@@ -68,6 +69,7 @@ export const PDFToolLayout = ({
             <CheckCircle2 className="w-5 h-5" /> Ready to download
           </div>
           {success}
+          <PostProcessAdCard className="mt-3" />
         </div>
       )}
     </div>
