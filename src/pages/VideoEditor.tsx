@@ -346,6 +346,7 @@ const buildAfList = (s: Settings): string[] => {
     parts.push(`atempo=${sp.toFixed(4)}`);
     af.push(parts.join(","));
   }
+  if (s.afx.loudnorm) af.push("loudnorm=I=-16:TP=-1.5:LRA=11");
   return af;
 };
 
