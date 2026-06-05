@@ -314,6 +314,15 @@ const buildAfList = (s: Settings): string[] => {
   const af: string[] = [];
   if (s.mute) return af;
   if (s.denoise) af.push("afftdn=nr=12:nf=-25");
+  // Pitch shift via asetrate trick (changes speed, then atempo to restore duration)
+  if (s.afx.pitch !== 0) {
+    const factor = Math.pow(2, s.afx.pitch / 12);
+    af.push(`asetrate=44100*${factor.toFixed(4)},aresample=44100,atempo=${(1 / factor).toFixed(4)}`);
+  }
+  if (s.afx.reverb > 0) {
+    const w = Math.max(0.05, Math.min(1, s.afx.reverb));
+    af.push(`aecho=0.8:${w.toFixed(2)}:60|120|240:0.5|0.3|0.2`);
+  }
   // 3-band EQ via equalizer biquads
   if (s.afx.eqLow !== 0) af.push(`equalizer=f=100:width_type=o:width=2:g=${s.afx.eqLow}`);
   if (s.afx.eqMid !== 0) af.push(`equalizer=f=1000:width_type=o:width=2:g=${s.afx.eqMid}`);
