@@ -50,6 +50,15 @@ type ProFx = {
   timecode: boolean;      // burn-in HH:MM:SS
 };
 
+type CreativeFx = {
+  kenBurns: "off" | "zoomin" | "zoomout" | "panleft" | "panright";
+  mirror: "off" | "h" | "v";
+  kaleido: boolean;
+  pixelate: number;          // 0..40 pixel size
+  curves: "none" | "negative" | "vintage" | "lighter" | "darker" | "increase_contrast" | "color_negative";
+  mask: "none" | "circle" | "roundedrect";
+};
+
 type AudioFx = {
   eqLow: number;     // dB -12..12
   eqMid: number;     // dB
@@ -58,6 +67,18 @@ type AudioFx = {
   limiter: boolean;  // alimiter
   bass: number;      // bass=g
   treble: number;    // treble=g
+  loudnorm: boolean; // EBU R128
+  reverb: number;    // 0..1 wet
+  pitch: number;     // semitones -12..12
+};
+
+type MusicTrack = {
+  file: File | null;
+  volume: number;     // 0..2
+  fadeIn: number;
+  fadeOut: number;
+  duck: boolean;      // sidechain compression from main audio
+  loop: boolean;
 };
 
 type Settings = {
@@ -75,12 +96,15 @@ type Settings = {
   subs: SrtCue[]; subStyle: { fontSize: number; color: string; y: number };
   pro: ProFx;
   afx: AudioFx;
+  fx: CreativeFx;
+  music: MusicTrack;
 };
 
 type ExportSettings = {
   resolution: "source" | "480p" | "720p" | "1080p" | "4k";
   format: "mp4" | "webm";
   crf: number;
+  loopMode: "none" | "loop2" | "loop3" | "boomerang";
 };
 
 const DEF_PRO: ProFx = {
@@ -89,6 +113,13 @@ const DEF_PRO: ProFx = {
 };
 const DEF_AFX: AudioFx = {
   eqLow: 0, eqMid: 0, eqHigh: 0, compress: false, limiter: false, bass: 0, treble: 0,
+  loudnorm: false, reverb: 0, pitch: 0,
+};
+const DEF_FX: CreativeFx = {
+  kenBurns: "off", mirror: "off", kaleido: false, pixelate: 0, curves: "none", mask: "none",
+};
+const DEF_MUSIC: MusicTrack = {
+  file: null, volume: 0.5, fadeIn: 0.5, fadeOut: 1, duck: true, loop: true,
 };
 
 const DEF: Settings = {
@@ -102,7 +133,7 @@ const DEF: Settings = {
   volume: 1, fadeIn: 0, fadeOut: 0, denoise: false,
   texts: [], image: null, pip: null,
   subs: [], subStyle: { fontSize: 36, color: "#ffffff", y: 88 },
-  pro: DEF_PRO, afx: DEF_AFX,
+  pro: DEF_PRO, afx: DEF_AFX, fx: DEF_FX, music: DEF_MUSIC,
 };
 
 const DEF_EXPORT: ExportSettings = { resolution: "source", format: "mp4", crf: 23 };
