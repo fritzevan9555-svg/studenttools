@@ -1,35 +1,60 @@
-## Goal
-Stop the "Requested texture size > WebGL maximum" error from ever reaching the user, and when the requested combo is genuinely impossible, explain it clearly instead of failing.
+## Plan: Monetize StudentTools with Adsterra
 
-## Changes (all in `src/pages/ImageUpscaler.tsx`)
+Adsterra accepts the `lovable.app` subdomain and requires no manual approval, so we can ship without a custom domain or privacy policy upfront (a small footer disclosure will still be added for goodwill).
 
-### 1. Tighten the pre-resize guard
-- Drop the safety multiplier from `0.9` → `0.75`. UpscalerJS allocates the full output texture *plus* per-patch padding buffers, so 10% headroom isn't enough on GPUs that report exactly 16384.
-- Cache the detected `MAX_TEXTURE_SIZE` once on mount instead of recomputing per run, and expose it in the UI.
-- Round the resized dimensions *down* to the nearest multiple of `patchSize` (64) so UpscalerJS's tiling never overshoots.
+### 1. Sign-up (you do this, ~5 min)
+You'll create a free Adsterra publisher account at adsterra.com, add `studenttools.lovable.app` as a website, and create three ad units:
+- **Banner 300x250** (for the "after processing" card)
+- **Popunder** (for the "before download" interstitial trigger — Adsterra's most reliable high-RPM format on tool sites)
+- **Social Bar** (optional sticky bottom bar — easy passive revenue)
 
-### 2. Disable impossible model options in the dropdown
-- For the loaded image, compute `maxAllowedScale = floor((MAX_TEXTURE * 0.75) / max(naturalWidth, naturalHeight))`.
-- Mark any model whose `scale > maxAllowedScale` as disabled in the `<Select>` with a "would need downscale" hint, so the user sees up-front why 8× is greyed out on a 4K photo.
+Each unit gives you a small JS snippet with a unique key. You'll paste those keys into the project (no secret storage needed — ad keys are public).
 
-### 3. Pre-flight warning banner
-- When the picked combo will trigger a source resize, show a small inline notice above the Enhance button: *"Source will be resized to 1843×1843 before 8× upscaling to fit your GPU (16384 px max)."* So the user understands why the output dimensions don't match `originalSize × scale`.
+### 2. Code changes
 
-### 4. Friendlier error panel for texture errors
-- Detect `WebGL maximum` / `Invalid array length` / `texture size` in the catch block and render a dedicated panel that explains:
-  - the hardware limit reported by their GPU,
-  - the scale that *would* fit (`maxAllowedScale`),
-  - a one-click "Try at Nx" button that swaps the model selection.
+**New file: `src/components/ads/AdsterraBanner.tsx`**
+A reusable component that injects Adsterra's invoke script into a container div. Props: `adKey`, `width`, `height`. Cleans up on unmount.
 
-### 5. Cache-bust UpscalerJS chunks
-- Bump the page's `document.title` import path is not needed, but force a fresh model fetch by adding `?v=2` to the dynamic-import keys (only if step 1 alone doesn't reproduce-fix it after a hard refresh).
+**New file: `src/components/ads/AdsterraPopunder.tsx`**
+Mounts the popunder script once globally (via a context/provider in `App.tsx`). Exposes a `triggerPopunder()` helper that the download buttons call right before initiating the file download. Adsterra popunders auto-fire on next user click, so we surface a small "Preparing download…" delay (1–2s) to let it execute, then trigger the actual download.
 
-## Not changing
-- The on-device UpscalerJS + TF.js architecture stays.
-- Model list, before/after slider, download flow, and SEO meta stay as-is.
-- No edge-function / network changes.
+**New file: `src/components/ads/PostProcessAdCard.tsx`**
+A glassmorphic card containing a 300x250 Adsterra banner + a small "Ads keep StudentTools free" label. Shown:
+- Below the result/download button on each tool page after a successful process.
 
-## Verification
-- Load a ~3000×3000 image, pick ESRGAN Thick 8× → expect the "source will be resized" banner, then a successful 14000×14000-ish result with no WebGL error.
-- Confirm 8× becomes disabled in the dropdown for a 5000×5000 image.
-- Trigger the catch-block panel by temporarily forcing a too-large request and confirm the "Try at 2×" shortcut works.
+**New file: `src/hooks/useDownloadWithAd.ts`**
+Wraps existing download triggers so every "Download" / "Download all" button:
+1. Fires the popunder
+2. Shows a brief toast ("Preparing your file…")
+3. Executes the original download after ~800ms
+
+### 3. Integration points
+Wire `PostProcessAdCard` into the result/success state of:
+- `src/pages/FileConverter.tsx` (after each conversion completes + on queue-complete)
+- `src/pages/Index.tsx` (metadata stripper success)
+- `src/pages/MediaCompressor.tsx`
+- `src/pages/ImageUpscaler.tsx`
+- `src/pages/BackgroundRemover.tsx`
+- `src/pages/ParaphraserHumanizer.tsx`
+- `src/pages/HandText.tsx`
+- `src/pages/WritingErrorAdder.tsx`
+- `src/pages/SimilarityChecker.tsx`
+- All PDF tools in `src/components/pdf/tools/*` via a shared injection in `PDFToolLayout.tsx`'s `success` slot
+
+Wrap download triggers with `useDownloadWithAd` in:
+- `src/components/pdf/DownloadResultButton.tsx` (covers all PDF tools)
+- `src/components/ResultCard.tsx` and `src/components/BatchList.tsx` (covers metadata stripper)
+- `FileConverter.tsx`'s "Download" and "Download all" handlers
+- `MediaCompressor`, `ImageUpscaler`, `BackgroundRemover` download buttons
+
+### 4. Config & UX safety
+- **`src/config/ads.ts`** — single file holding the three Adsterra keys + an `ADS_ENABLED` boolean, so you can kill-switch if needed.
+- **Frequency cap**: popunder fires at most once per 30 seconds (sessionStorage timestamp) so a user converting 20 files doesn't get 20 popunders → AdBlock + bounce.
+- **No ads on the Home/search page** — keeps first impression clean.
+- **Tiny footer line**: "This site is supported by ads." added to `Home.tsx` footer.
+
+### 5. What I need from you before building
+Just the three Adsterra ad keys (banner, popunder, social bar). Once you have them, paste them in chat and I'll drop them into `src/config/ads.ts`.
+
+### Realistic expectations
+With Adsterra on a tools site, expect **~$1–4 per 1,000 page views**, heavily skewed by popunder fill. Earnings scale with traffic, not directly with conversions. If after a few weeks revenue feels low, the better long-term play is a "Pro" tier via Lovable Payments (remove ads + higher file limits) — I can add that later.
