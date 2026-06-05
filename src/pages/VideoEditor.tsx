@@ -1387,9 +1387,121 @@ const VideoEditor = () => {
                     <Button size="sm" variant="ghost" onClick={() => update({ afx: DEF_AFX })}>Reset audio</Button>
                   </div>
                 </div>
+                <div className="grid sm:grid-cols-3 gap-4 border-t pt-3">
+                  <div><Label className="text-xs">Reverb wet: {settings.afx.reverb.toFixed(2)}</Label>
+                    <Slider min={0} max={1} step={0.05} value={[settings.afx.reverb]} onValueChange={(v) => update({ afx: { ...settings.afx, reverb: v[0] } })} /></div>
+                  <div><Label className="text-xs">Pitch: {settings.afx.pitch > 0 ? "+" : ""}{settings.afx.pitch} semitones</Label>
+                    <Slider min={-12} max={12} step={1} value={[settings.afx.pitch]} onValueChange={(v) => update({ afx: { ...settings.afx, pitch: v[0] } })} /></div>
+                  <div className="flex items-end">
+                    <Button size="sm" variant={settings.afx.loudnorm ? "default" : "outline"} className="w-full" onClick={() => update({ afx: { ...settings.afx, loudnorm: !settings.afx.loudnorm } })}>
+                      Loudness norm (EBU R128) {settings.afx.loudnorm ? "on" : "off"}
+                    </Button>
+                  </div>
+                </div>
+                <div className="border-t pt-3 space-y-3">
+                  <h4 className="text-sm font-medium">Creative video FX</h4>
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <Label className="text-xs">Ken Burns camera move</Label>
+                      <Select value={settings.fx.kenBurns} onValueChange={(v) => update({ fx: { ...settings.fx, kenBurns: v as any } })}>
+                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="off">Off</SelectItem>
+                          <SelectItem value="zoomin">Zoom in</SelectItem>
+                          <SelectItem value="zoomout">Zoom out</SelectItem>
+                          <SelectItem value="panleft">Pan left</SelectItem>
+                          <SelectItem value="panright">Pan right</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label className="text-xs">Mirror / flip</Label>
+                      <Select value={settings.fx.mirror} onValueChange={(v) => update({ fx: { ...settings.fx, mirror: v as any } })}>
+                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="off">Off</SelectItem>
+                          <SelectItem value="h">Horizontal</SelectItem>
+                          <SelectItem value="v">Vertical</SelectItem>
+                          <SelectItem value="both">Both (180°)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label className="text-xs">Color curves preset</Label>
+                      <Select value={settings.fx.curves} onValueChange={(v) => update({ fx: { ...settings.fx, curves: v as any } })}>
+                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">None</SelectItem>
+                          <SelectItem value="lighter">Lighter</SelectItem>
+                          <SelectItem value="darker">Darker</SelectItem>
+                          <SelectItem value="increase_contrast">More contrast</SelectItem>
+                          <SelectItem value="vintage">Vintage</SelectItem>
+                          <SelectItem value="negative">Negative</SelectItem>
+                          <SelectItem value="color_negative">Color negative</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label className="text-xs">Mask shape</Label>
+                      <Select value={settings.fx.mask} onValueChange={(v) => update({ fx: { ...settings.fx, mask: v as any } })}>
+                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">None</SelectItem>
+                          <SelectItem value="circle">Circle</SelectItem>
+                          <SelectItem value="roundedrect">Rounded rectangle</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="sm:col-span-2"><Label className="text-xs">Pixelate: {settings.fx.pixelate}px</Label>
+                      <Slider min={0} max={40} step={1} value={[settings.fx.pixelate]} onValueChange={(v) => update({ fx: { ...settings.fx, pixelate: v[0] } })} /></div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant={settings.fx.edges ? "default" : "outline"} onClick={() => update({ fx: { ...settings.fx, edges: !settings.fx.edges } })}>
+                      <FlipHorizontal className="w-4 h-4" /> Edge detect {settings.fx.edges ? "on" : "off"}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => update({ fx: DEF_FX })}>Reset FX</Button>
+                  </div>
+                </div>
                 <p className="text-xs text-muted-foreground">
-                  Stabilize uses single-pass deshake. Smooth slow-mo only kicks in when Speed &lt; 1×. Motion blur and interpolation are CPU-heavy — keep clips short.
+                  Stabilize uses single-pass deshake. Smooth slow-mo only kicks in when Speed &lt; 1×. Mask + curves render via the filter graph alongside everything else.
                 </p>
+              </TabsContent>
+
+              {/* MUSIC */}
+              <TabsContent value="music" className="rounded-2xl border bg-card/50 p-5 mt-4 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" onClick={() => musicRef.current?.click()}>
+                    <Music className="w-4 h-4" /> {settings.music.file ? settings.music.file.name : "Pick background track"}
+                  </Button>
+                  {settings.music.file && (
+                    <Button variant="ghost" size="sm" onClick={() => update({ music: { ...settings.music, file: null } })}>Remove</Button>
+                  )}
+                  <input ref={musicRef} type="file" accept="audio/*" className="hidden"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) update({ music: { ...settings.music, file: f } }); e.target.value = ""; }} />
+                </div>
+                {settings.music.file && (
+                  <>
+                    <div className="grid sm:grid-cols-3 gap-4">
+                      <div><Label className="text-xs">Volume: {Math.round(settings.music.volume * 100)}%</Label>
+                        <Slider min={0} max={2} step={0.05} value={[settings.music.volume]} onValueChange={(v) => update({ music: { ...settings.music, volume: v[0] } })} /></div>
+                      <div><Label className="text-xs">Fade in: {settings.music.fadeIn.toFixed(1)}s</Label>
+                        <Slider min={0} max={5} step={0.1} value={[settings.music.fadeIn]} onValueChange={(v) => update({ music: { ...settings.music, fadeIn: v[0] } })} /></div>
+                      <div><Label className="text-xs">Fade out: {settings.music.fadeOut.toFixed(1)}s</Label>
+                        <Slider min={0} max={5} step={0.1} value={[settings.music.fadeOut]} onValueChange={(v) => update({ music: { ...settings.music, fadeOut: v[0] } })} /></div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant={settings.music.duck ? "default" : "outline"} onClick={() => update({ music: { ...settings.music, duck: !settings.music.duck } })}>
+                        Auto-duck under speech {settings.music.duck ? "on" : "off"}
+                      </Button>
+                      <Button size="sm" variant={settings.music.loop ? "default" : "outline"} onClick={() => update({ music: { ...settings.music, loop: !settings.music.loop } })}>
+                        <Repeat className="w-4 h-4" /> Loop to fit {settings.music.loop ? "on" : "off"}
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      The track is mixed with the original audio during export. Auto-duck lowers music whenever speech is present (sidechain compression).
+                    </p>
+                  </>
+                )}
               </TabsContent>
               <TabsContent value="export" className="rounded-2xl border bg-card/50 p-5 mt-4 space-y-5">
                 <div className="grid sm:grid-cols-3 gap-4">
