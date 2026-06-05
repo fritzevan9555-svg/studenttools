@@ -496,12 +496,20 @@ const VideoEditor = () => {
       const dur = (settings.trimEnd - settings.trimStart) / settings.speed;
       args.push("-ss", String(settings.trimStart), "-to", String(settings.trimEnd), "-i", inName);
 
+      let nextIdx = 1;
       let imgIdx = -1;
       if (settings.image) {
-        imgIdx = 1;
+        imgIdx = nextIdx++;
         const imgName = `ovl_${uid()}.png`;
         await ff.writeFile(imgName, await fetchFile(settings.image.file));
         args.push("-i", imgName);
+      }
+      let pipIdx = -1;
+      if (settings.pip) {
+        pipIdx = nextIdx++;
+        const pipName = `pip_${uid()}.mp4`;
+        await ff.writeFile(pipName, await fetchFile(settings.pip.file));
+        args.push("-i", pipName);
       }
 
       // Build filter_complex
@@ -520,6 +528,13 @@ const VideoEditor = () => {
         chain += `;[${label}][ovl]overlay=(main_w-overlay_w)*${settings.image.x / 100}:(main_h-overlay_h)*${settings.image.y / 100}[vimg]`;
         label = "vimg";
       }
+      if (pipIdx > 0 && settings.pip) {
+        const op = settings.pip.opacity.toFixed(2);
+        chain += `;[${pipIdx}:v]scale=iw*${settings.pip.width / 100}:-1,format=yuva420p,colorchannelmixer=aa=${op}[pip]`;
+        chain += `;[${label}][pip]overlay=(main_w-overlay_w)*${settings.pip.x / 100}:(main_h-overlay_h)*${settings.pip.y / 100}:shortest=1[vpip]`;
+        label = "vpip";
+      }
+
 
       args.push("-filter_complex", chain, "-map", `[${label}]`);
       if (settings.mute) args.push("-an");
