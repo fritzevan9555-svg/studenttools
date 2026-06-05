@@ -35,10 +35,22 @@ export const triggerPopunder = (): boolean => {
     const last = Number(sessionStorage.getItem(STORAGE_KEY) || "0");
     if (Date.now() - last < POPUNDER_COOLDOWN_MS) return false;
     sessionStorage.setItem(STORAGE_KEY, String(Date.now()));
-    // The Adsterra popunder script auto-listens for clicks; calling here is a
-    // semantic marker. The user's click on the download button is what fires it.
+
+    // Lazy-load the popunder script only when a download is triggered, so
+    // random clicks elsewhere on the site don't get hijacked.
+    if (!document.querySelector('script[data-adsterra-popunder="1"]')) {
+      const s = document.createElement("script");
+      s.type = "text/javascript";
+      s.src = POPUNDER.key.startsWith("//") || POPUNDER.key.startsWith("http")
+        ? POPUNDER.key
+        : `//${POPUNDER.key}`;
+      s.async = true;
+      s.dataset.adsterraPopunder = "1";
+      document.body.appendChild(s);
+    }
     return true;
   } catch {
     return false;
   }
 };
+
