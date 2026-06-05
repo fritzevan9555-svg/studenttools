@@ -259,6 +259,14 @@ const buildAfList = (s: Settings): string[] => {
   const af: string[] = [];
   if (s.mute) return af;
   if (s.denoise) af.push("afftdn=nr=12:nf=-25");
+  // 3-band EQ via equalizer biquads
+  if (s.afx.eqLow !== 0) af.push(`equalizer=f=100:width_type=o:width=2:g=${s.afx.eqLow}`);
+  if (s.afx.eqMid !== 0) af.push(`equalizer=f=1000:width_type=o:width=2:g=${s.afx.eqMid}`);
+  if (s.afx.eqHigh !== 0) af.push(`equalizer=f=8000:width_type=o:width=2:g=${s.afx.eqHigh}`);
+  if (s.afx.bass !== 0) af.push(`bass=g=${s.afx.bass}`);
+  if (s.afx.treble !== 0) af.push(`treble=g=${s.afx.treble}`);
+  if (s.afx.compress) af.push("acompressor=threshold=-18dB:ratio=4:attack=20:release=250:makeup=4");
+  if (s.afx.limiter) af.push("alimiter=limit=0.95");
   if (s.volume !== 1) af.push(`volume=${s.volume.toFixed(2)}`);
   if (s.fadeIn > 0) af.push(`afade=t=in:st=0:d=${s.fadeIn}`);
   if (s.fadeOut > 0) {
