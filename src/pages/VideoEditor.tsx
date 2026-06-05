@@ -213,7 +213,8 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
   // Creative geometry
   if (s.fx.mirror === "h") vf.push("hflip");
   else if (s.fx.mirror === "v") vf.push("vflip");
-  if (s.fx.kaleido) vf.push("split[a][b];[b]hflip[bf];[a][bf]hstack");
+  else if (s.fx.mirror === "both") vf.push("hflip,vflip");
+  if (s.fx.edges) vf.push("edgedetect=mode=colormix:high=0.4");
   if (s.fx.pixelate > 0) {
     const p = s.fx.pixelate;
     vf.push(`scale=iw/${p}:ih/${p},scale=iw*${p}:ih*${p}:flags=neighbor`);
