@@ -313,6 +313,7 @@ const VideoEditor = () => {
   const srtRef = useRef<HTMLInputElement>(null);
   const lutRef = useRef<HTMLInputElement>(null);
   const projRef = useRef<HTMLInputElement>(null);
+  const pipRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
