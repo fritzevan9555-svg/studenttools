@@ -49,7 +49,7 @@ export const POPUNDER = {
  * Leave blank to disable.
  */
 export const SOCIAL_BAR = {
-  key: "", // ← paste your Adsterra social bar script URL here
+  key: "//pl29649593.effectivecpmnetwork.com/c2/b4/c7/c2b4c73dfdb8997faddc9e883c036b2a.js",
 };
 
 export const hasBanner = () => ADS_ENABLED && BANNER_300x250.key.length > 0;
