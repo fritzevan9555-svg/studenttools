@@ -27,7 +27,7 @@ export const DOWNLOAD_AD_DELAY_MS = 800;
  * After creating a Banner 300x250 unit, Adsterra gives you a key like "a1b2c3d4e5f6...".
  */
 export const BANNER_300x250 = {
-  key: "", // ← paste your Adsterra banner key here
+  key: "6f5eb7412736d6c4bb2bb5d4795fa79b", // Adsterra banner 300x250 key
   width: 300,
   height: 250,
   format: "iframe" as const,
@@ -40,7 +40,7 @@ export const BANNER_300x250 = {
  *   "//pl12345678.profitableratecpm.com/abcdef.../invoke.js" or similar).
  */
 export const POPUNDER = {
-  key: "", // ← paste your Adsterra popunder script URL here (just the //... part)
+  key: "//pl29649591.effectivecpmnetwork.com/f3/5a/1b/f35a1b8540c6cb514b54d99300842111.js",
 };
 
 /**
@@ -49,7 +49,7 @@ export const POPUNDER = {
  * Leave blank to disable.
  */
 export const SOCIAL_BAR = {
-  key: "", // ← paste your Adsterra social bar script URL here
+  key: "//pl29649593.effectivecpmnetwork.com/c2/b4/c7/c2b4c73dfdb8997faddc9e883c036b2a.js",
 };
 
 export const hasBanner = () => ADS_ENABLED && BANNER_300x250.key.length > 0;
