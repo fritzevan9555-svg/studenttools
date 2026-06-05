@@ -1050,6 +1050,7 @@ const VideoEditor = () => {
                 <TabsTrigger value="image"><ImageIcon className="w-4 h-4 mr-1" />Image</TabsTrigger>
                 <TabsTrigger value="pip"><PictureInPicture2 className="w-4 h-4 mr-1" />PiP</TabsTrigger>
                 <TabsTrigger value="pro"><Wand2 className="w-4 h-4 mr-1" />Pro</TabsTrigger>
+                <TabsTrigger value="music"><Music className="w-4 h-4 mr-1" />Music</TabsTrigger>
                 <TabsTrigger value="export"><Download className="w-4 h-4 mr-1" />Export</TabsTrigger>
               </TabsList>
 
