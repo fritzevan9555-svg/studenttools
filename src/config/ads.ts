@@ -40,7 +40,7 @@ export const BANNER_300x250 = {
  *   "//pl12345678.profitableratecpm.com/abcdef.../invoke.js" or similar).
  */
 export const POPUNDER = {
-  key: "", // ← paste your Adsterra popunder script URL here (just the //... part)
+  key: "//pl29649591.effectivecpmnetwork.com/f3/5a/1b/f35a1b8540c6cb514b54d99300842111.js",
 };
 
 /**
