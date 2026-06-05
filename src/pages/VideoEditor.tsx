@@ -1195,7 +1195,86 @@ const VideoEditor = () => {
                 )}
               </TabsContent>
 
-              {/* EXPORT */}
+              {/* PIP */}
+              <TabsContent value="pip" className="rounded-2xl border bg-card/50 p-5 mt-4 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" onClick={() => pipRef.current?.click()}>
+                    <PictureInPicture2 className="w-4 h-4" /> {settings.pip ? settings.pip.file.name : "Pick PiP video"}
+                  </Button>
+                  {settings.pip && <Button variant="ghost" size="sm" onClick={() => update({ pip: null })}>Remove</Button>}
+                  <input ref={pipRef} type="file" accept="video/*" className="hidden"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) update({ pip: { file: f, x: 95, y: 5, width: 25, opacity: 1 } }); e.target.value = ""; }} />
+                </div>
+                {settings.pip && (
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div><Label>X: {settings.pip.x}%</Label><Slider min={0} max={100} step={1} value={[settings.pip.x]} onValueChange={(v) => update({ pip: { ...settings.pip!, x: v[0] } })} /></div>
+                    <div><Label>Y: {settings.pip.y}%</Label><Slider min={0} max={100} step={1} value={[settings.pip.y]} onValueChange={(v) => update({ pip: { ...settings.pip!, y: v[0] } })} /></div>
+                    <div><Label>Width: {settings.pip.width}%</Label><Slider min={10} max={80} step={1} value={[settings.pip.width]} onValueChange={(v) => update({ pip: { ...settings.pip!, width: v[0] } })} /></div>
+                    <div><Label>Opacity: {Math.round(settings.pip.opacity * 100)}%</Label><Slider min={0.1} max={1} step={0.05} value={[settings.pip.opacity]} onValueChange={(v) => update({ pip: { ...settings.pip!, opacity: v[0] } })} /></div>
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">Overlays a second video (reactions, webcam, etc.) on top of the main clip.</p>
+              </TabsContent>
+
+              {/* PRO */}
+              <TabsContent value="pro" className="rounded-2xl border bg-card/50 p-5 mt-4 space-y-5">
+                <div className="grid sm:grid-cols-2 gap-5">
+                  <div><Label>Gamma: {settings.pro.gamma.toFixed(2)}</Label>
+                    <Slider min={0.5} max={2} step={0.05} value={[settings.pro.gamma]} onValueChange={(v) => update({ pro: { ...settings.pro, gamma: v[0] } })} /></div>
+                  <div><Label>Vibrance: {settings.pro.vibrance.toFixed(2)}×</Label>
+                    <Slider min={0.5} max={2} step={0.05} value={[settings.pro.vibrance]} onValueChange={(v) => update({ pro: { ...settings.pro, vibrance: v[0] } })} /></div>
+                  <div><Label>Temperature: {settings.pro.temperature > 0 ? "+" : ""}{settings.pro.temperature} (cool↔warm)</Label>
+                    <Slider min={-100} max={100} step={5} value={[settings.pro.temperature]} onValueChange={(v) => update({ pro: { ...settings.pro, temperature: v[0] } })} /></div>
+                  <div><Label>Tint: {settings.pro.tint > 0 ? "+" : ""}{settings.pro.tint} (green↔magenta)</Label>
+                    <Slider min={-100} max={100} step={5} value={[settings.pro.tint]} onValueChange={(v) => update({ pro: { ...settings.pro, tint: v[0] } })} /></div>
+                  <div><Label>Film grain: {settings.pro.grain}</Label>
+                    <Slider min={0} max={50} step={1} value={[settings.pro.grain]} onValueChange={(v) => update({ pro: { ...settings.pro, grain: v[0] } })} /></div>
+                  <div><Label>Motion blur: {settings.pro.motionBlur} frames</Label>
+                    <Slider min={0} max={8} step={1} value={[settings.pro.motionBlur]} onValueChange={(v) => update({ pro: { ...settings.pro, motionBlur: v[0] } })} /></div>
+                </div>
+                <div className="flex flex-wrap gap-2 border-t pt-3">
+                  <Button size="sm" variant={settings.pro.stabilize ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, stabilize: !settings.pro.stabilize } })}>
+                    Stabilize {settings.pro.stabilize ? "on" : "off"}
+                  </Button>
+                  <Button size="sm" variant={settings.pro.interpolate ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, interpolate: !settings.pro.interpolate } })}>
+                    Smooth slow-mo {settings.pro.interpolate ? "on" : "off"}
+                  </Button>
+                  <Button size="sm" variant={settings.pro.timecode ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, timecode: !settings.pro.timecode } })}>
+                    Timecode {settings.pro.timecode ? "on" : "off"}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => update({ pro: DEF_PRO })}>Reset</Button>
+                </div>
+                <div className="border-t pt-3">
+                  <h4 className="text-sm font-medium mb-3 flex items-center gap-1.5"><Music className="w-4 h-4" /> Audio EQ &amp; Dynamics</h4>
+                  <div className="grid sm:grid-cols-3 gap-4">
+                    <div><Label className="text-xs">Low: {settings.afx.eqLow > 0 ? "+" : ""}{settings.afx.eqLow} dB</Label>
+                      <Slider min={-12} max={12} step={1} value={[settings.afx.eqLow]} onValueChange={(v) => update({ afx: { ...settings.afx, eqLow: v[0] } })} /></div>
+                    <div><Label className="text-xs">Mid: {settings.afx.eqMid > 0 ? "+" : ""}{settings.afx.eqMid} dB</Label>
+                      <Slider min={-12} max={12} step={1} value={[settings.afx.eqMid]} onValueChange={(v) => update({ afx: { ...settings.afx, eqMid: v[0] } })} /></div>
+                    <div><Label className="text-xs">High: {settings.afx.eqHigh > 0 ? "+" : ""}{settings.afx.eqHigh} dB</Label>
+                      <Slider min={-12} max={12} step={1} value={[settings.afx.eqHigh]} onValueChange={(v) => update({ afx: { ...settings.afx, eqHigh: v[0] } })} /></div>
+                    <div><Label className="text-xs">Bass shelf: {settings.afx.bass} dB</Label>
+                      <Slider min={-12} max={12} step={1} value={[settings.afx.bass]} onValueChange={(v) => update({ afx: { ...settings.afx, bass: v[0] } })} /></div>
+                    <div><Label className="text-xs">Treble shelf: {settings.afx.treble} dB</Label>
+                      <Slider min={-12} max={12} step={1} value={[settings.afx.treble]} onValueChange={(v) => update({ afx: { ...settings.afx, treble: v[0] } })} /></div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    <Button size="sm" variant={settings.afx.compress ? "default" : "outline"} onClick={() => update({ afx: { ...settings.afx, compress: !settings.afx.compress } })}>
+                      Compressor {settings.afx.compress ? "on" : "off"}
+                    </Button>
+                    <Button size="sm" variant={settings.afx.limiter ? "default" : "outline"} onClick={() => update({ afx: { ...settings.afx, limiter: !settings.afx.limiter } })}>
+                      Limiter {settings.afx.limiter ? "on" : "off"}
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => doWaveform()} disabled={busy}>
+                      <AudioWaveform className="w-4 h-4" /> Export waveform PNG
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => update({ afx: DEF_AFX })}>Reset audio</Button>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Stabilize uses single-pass deshake. Smooth slow-mo only kicks in when Speed &lt; 1×. Motion blur and interpolation are CPU-heavy — keep clips short.
+                </p>
+              </TabsContent>
               <TabsContent value="export" className="rounded-2xl border bg-card/50 p-5 mt-4 space-y-5">
                 <div className="grid sm:grid-cols-3 gap-4">
                   <div>
