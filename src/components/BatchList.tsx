@@ -1,6 +1,7 @@
 import { Download, Loader2, CheckCircle2, AlertCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatBytes, type StripResult } from "@/lib/strip-metadata";
+import { useDownloadWithAd } from "@/hooks/useDownloadWithAd";
 
 export type BatchItemStatus = "queued" | "processing" | "success" | "error";
 
@@ -26,6 +27,7 @@ function buildDownloadName(original: string, type: string) {
 }
 
 export const BatchList = ({ items, onRemove, onDownloadAll, onClearAll }: BatchListProps) => {
+  const downloadWithAd = useDownloadWithAd();
   const successCount = items.filter((i) => i.status === "success").length;
   const processingCount = items.filter(
     (i) => i.status === "processing" || i.status === "queued"
@@ -60,7 +62,7 @@ export const BatchList = ({ items, onRemove, onDownloadAll, onClearAll }: BatchL
             className="rounded-xl text-primary-foreground border-0"
             style={{ background: "var(--gradient-primary)" }}
             disabled={successCount === 0}
-            onClick={onDownloadAll}
+            onClick={() => downloadWithAd(onDownloadAll)}
           >
             <Download className="w-4 h-4 mr-2" />
             Download all ({successCount})
@@ -109,18 +111,22 @@ export const BatchList = ({ items, onRemove, onDownloadAll, onClearAll }: BatchL
             <div className="flex items-center gap-1 shrink-0">
               {item.status === "success" && item.result && (
                 <Button
-                  asChild
                   variant="ghost"
                   size="icon"
                   className="h-9 w-9 rounded-lg text-primary"
                   aria-label={`Download ${item.file.name}`}
+                  onClick={() =>
+                    downloadWithAd(() => {
+                      const a = document.createElement("a");
+                      a.href = item.result!.url;
+                      a.download = buildDownloadName(item.file.name, item.result!.type);
+                      document.body.appendChild(a);
+                      a.click();
+                      a.remove();
+                    })
+                  }
                 >
-                  <a
-                    href={item.result.url}
-                    download={buildDownloadName(item.file.name, item.result.type)}
-                  >
-                    <Download className="w-4 h-4" />
-                  </a>
+                  <Download className="w-4 h-4" />
                 </Button>
               )}
               <Button

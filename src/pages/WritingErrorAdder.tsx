@@ -7,6 +7,7 @@ import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 import { addWritingErrors } from "@/lib/writingErrors";
+import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 const WritingErrorAdder = () => {
   const [input, setInput] = useState("");
@@ -129,6 +130,8 @@ const WritingErrorAdder = () => {
             </Button>
           </div>
         </div>
+
+        {output && <PostProcessAdCard className="mt-6" />}
       </main>
     </div>
   );

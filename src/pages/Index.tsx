@@ -7,6 +7,7 @@ import { Faq } from "@/components/Faq";
 import { QualityControls, type OutputFormat } from "@/components/QualityControls";
 import { BatchList, type BatchItem } from "@/components/BatchList";
 import { stripMetadata, validateFile } from "@/lib/strip-metadata";
+import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 function buildDownloadName(original: string, type: string) {
   const ext = type === "image/jpeg" ? "jpg" : type === "image/png" ? "png" : "webp";
@@ -193,6 +194,7 @@ const Index = () => {
               onClearAll={clearAll}
             />
           )}
+          {items.some((i) => i.status === "success") && <PostProcessAdCard />}
         </section>
 
         <section className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">

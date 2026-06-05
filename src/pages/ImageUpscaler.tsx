@@ -27,6 +27,8 @@ import { Progress } from "@/components/ui/progress";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { BeforeAfterSlider } from "@/components/BeforeAfterSlider";
+import { useDownloadWithAd } from "@/hooks/useDownloadWithAd";
+import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 /**
  * Image Upscaler — fully in-browser, powered by UpscalerJS + TensorFlow.js
@@ -187,6 +189,7 @@ const isTextureError = (msg: string) => {
 };
 
 const ImageUpscaler = () => {
+  const downloadWithAd = useDownloadWithAd();
   const [file, setFile] = useState<File | null>(null);
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const [originalSize, setOriginalSize] = useState<{ w: number; h: number } | null>(null);
@@ -404,13 +407,15 @@ const ImageUpscaler = () => {
 
   const download = () => {
     if (!resultUrl || !file) return;
-    const a = document.createElement("a");
-    a.href = resultUrl;
-    const base = file.name.replace(/\.[^.]+$/, "");
-    a.download = `${base}-${selectedModel.scale}x.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    downloadWithAd(() => {
+      const a = document.createElement("a");
+      a.href = resultUrl;
+      const base = file.name.replace(/\.[^.]+$/, "");
+      a.download = `${base}-${selectedModel.scale}x.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
   };
 
   const groups = useMemo(() => {
@@ -673,6 +678,7 @@ const ImageUpscaler = () => {
                 </Button>
               </div>
             )}
+            {resultUrl && <PostProcessAdCard />}
           </div>
         )}
       </main>
