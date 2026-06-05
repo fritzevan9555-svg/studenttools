@@ -4,7 +4,7 @@ import {
   ArrowLeft, Upload, Scissors, Layers, Type, Image as ImageIcon, RotateCw, Gauge,
   VolumeX, Download, Loader2, Trash2, Plus, Film, Sparkles, Subtitles,
   Music, MonitorUp, Undo2, Redo2, Save, X, Eraser, Keyboard, FileDown, FileUp,
-  Wand2, PictureInPicture2, AudioWaveform,
+  Wand2, PictureInPicture2, AudioWaveform, ZoomIn, Repeat, FlipHorizontal,
 } from "lucide-react";
 import { fetchFile } from "@ffmpeg/util";
 import { getFFmpeg } from "@/lib/ffmpeg-loader";
