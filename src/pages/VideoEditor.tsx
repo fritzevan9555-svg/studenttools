@@ -162,18 +162,44 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
   else if (s.rotate === 180) vf.push("transpose=1,transpose=1");
   else if (s.rotate === 270) vf.push("transpose=2");
 
-  vf.push(`eq=brightness=${s.brightness.toFixed(2)}:contrast=${s.contrast.toFixed(2)}:saturation=${s.saturation.toFixed(2)}`);
+  // Stabilization (single-pass deshake — quick & cheap)
+  if (s.pro.stabilize) vf.push("deshake");
+
+  // Color: combine eq (brightness/contrast/sat/gamma) + optional temperature/tint via colorbalance
+  const sat = (s.saturation * Math.max(0.1, s.pro.vibrance)).toFixed(2);
+  vf.push(`eq=brightness=${s.brightness.toFixed(2)}:contrast=${s.contrast.toFixed(2)}:saturation=${sat}:gamma=${s.pro.gamma.toFixed(2)}`);
+  if (s.pro.temperature !== 0 || s.pro.tint !== 0) {
+    const rs = (s.pro.temperature / 200).toFixed(3);   // warm → +red
+    const bs = (-s.pro.temperature / 200).toFixed(3);  // warm → -blue
+    const gs = (s.pro.tint / 200).toFixed(3);          // +tint → +green
+    vf.push(`colorbalance=rs=${rs}:gs=${gs}:bs=${bs}`);
+  }
   if (s.hue !== 0) vf.push(`hue=h=${s.hue}`);
   if (s.blur > 0) vf.push(`boxblur=${s.blur}:${s.blur}`);
   if (s.sharpen > 0) vf.push(`unsharp=5:5:${s.sharpen.toFixed(2)}:5:5:0`);
+  if (s.pro.grain > 0) vf.push(`noise=alls=${s.pro.grain}:allf=t`);
   if (s.vignette) vf.push("vignette=PI/4");
 
-  // LUT - written into memfs as 'lut.cube' if present
-  // The caller decides whether to inject this filter (we mark it with placeholder)
-  // (handled in doExport directly)
+  // Motion blur via frame mix
+  if (s.pro.motionBlur > 0) {
+    const f = Math.min(8, Math.max(2, s.pro.motionBlur));
+    const weights = Array(f).fill(1).join(" ");
+    vf.push(`tmix=frames=${f}:weights=${weights}`);
+  }
+
+  // Smooth slow-motion via optical-flow interpolation (only when slowing down)
+  if (s.pro.interpolate && s.speed < 1) {
+    vf.push(`minterpolate=fps=60:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`);
+  }
 
   if (s.reverse) vf.push("reverse");
   if (s.speed !== 1) vf.push(`setpts=${(1 / s.speed).toFixed(4)}*PTS`);
+
+  // Timecode burn-in (after speed so it shows clip time)
+  if (s.pro.timecode) {
+    vf.push(`drawtext=fontfile=font.ttf:timecode='00\\:00\\:00\\:00':rate=25:fontcolor=white:fontsize=24:box=1:boxcolor=black@0.5:boxborderw=6:x=20:y=20`);
+  }
+
 
   const res = RES_MAP[exp.resolution];
   if (res) vf.push(`scale=${res}:force_original_aspect_ratio=decrease,pad=${res}:(ow-iw)/2:(oh-ih)/2`);
