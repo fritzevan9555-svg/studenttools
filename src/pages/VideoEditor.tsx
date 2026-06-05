@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft, Upload, Scissors, Layers, Type, Image as ImageIcon, RotateCw, Gauge,
-  VolumeX, Download, Loader2, Trash2, Plus, Film, Sparkles, Sliders, Subtitles,
-  Music, Video as VideoIcon, MonitorUp, Undo2, Redo2, Save, X,
+  VolumeX, Download, Loader2, Trash2, Plus, Film, Sparkles, Subtitles,
+  Music, MonitorUp, Undo2, Redo2, Save, X, Eraser, Keyboard, FileDown, FileUp,
 } from "lucide-react";
 import { fetchFile } from "@ffmpeg/util";
 import { getFFmpeg } from "@/lib/ffmpeg-loader";
@@ -22,41 +22,38 @@ import { toast } from "sonner";
 
 // ----- Types ----------------------------------------------------------------
 
-type Clip = { id: string; file: File; url: string; duration: number };
+type Clip = { id: string; file: File; url: string; duration: number; width: number; height: number };
 
 type TextAnim = "none" | "fade" | "slide" | "typewriter";
 type TextOverlay = {
-  id: string;
-  text: string;
-  x: number; y: number;
-  fontSize: number;
-  color: string;
-  start: number; end: number;
-  anim: TextAnim;
+  id: string; text: string;
+  x: number; y: number; fontSize: number; color: string;
+  start: number; end: number; anim: TextAnim;
+  shadow: boolean; outlineWidth: number; outlineColor: string;
 };
 
 type ImageOverlay = { file: File; x: number; y: number; width: number } | null;
+
+type ChromaKey = { on: boolean; color: string; similarity: number; blend: number; bg: string };
 
 type Settings = {
   trimStart: number; trimEnd: number;
   speed: number; rotate: 0 | 90 | 180 | 270; mute: boolean;
   cropOn: boolean; crop: { x: number; y: number; w: number; h: number };
-  // effects
   brightness: number; contrast: number; saturation: number;
   blur: number; sharpen: number; vignette: boolean;
-  // audio
-  volume: number; fadeIn: number; fadeOut: number;
-  // overlays
+  hue: number; reverse: boolean;
+  chromaKey: ChromaKey;
+  volume: number; fadeIn: number; fadeOut: number; denoise: boolean;
   texts: TextOverlay[];
   image: ImageOverlay;
-  // subtitles
   subs: SrtCue[]; subStyle: { fontSize: number; color: string; y: number };
 };
 
 type ExportSettings = {
   resolution: "source" | "480p" | "720p" | "1080p" | "4k";
   format: "mp4" | "webm";
-  crf: number; // 0 best, 51 worst
+  crf: number;
 };
 
 const DEF: Settings = {
@@ -65,9 +62,10 @@ const DEF: Settings = {
   cropOn: false, crop: { x: 0, y: 0, w: 100, h: 100 },
   brightness: 0, contrast: 1, saturation: 1,
   blur: 0, sharpen: 0, vignette: false,
-  volume: 1, fadeIn: 0, fadeOut: 0,
-  texts: [],
-  image: null,
+  hue: 0, reverse: false,
+  chromaKey: { on: false, color: "#00ff00", similarity: 0.2, blend: 0.1, bg: "#000000" },
+  volume: 1, fadeIn: 0, fadeOut: 0, denoise: false,
+  texts: [], image: null,
   subs: [], subStyle: { fontSize: 36, color: "#ffffff", y: 88 },
 };
 
@@ -78,6 +76,24 @@ const RES_MAP: Record<ExportSettings["resolution"], string | null> = {
   "1080p": "1920:1080", "4k": "3840:2160",
 };
 
+const TRANSITIONS: { value: string; label: string }[] = [
+  { value: "none", label: "Cut (no transition)" },
+  { value: "fade", label: "Crossfade" },
+  { value: "fadeblack", label: "Fade through black" },
+  { value: "fadewhite", label: "Fade through white" },
+  { value: "dissolve", label: "Dissolve" },
+  { value: "wipeleft", label: "Wipe left" },
+  { value: "wiperight", label: "Wipe right" },
+  { value: "wipeup", label: "Wipe up" },
+  { value: "wipedown", label: "Wipe down" },
+  { value: "slideleft", label: "Slide left" },
+  { value: "slideright", label: "Slide right" },
+  { value: "circleopen", label: "Circle open" },
+  { value: "circleclose", label: "Circle close" },
+  { value: "pixelize", label: "Pixelize" },
+  { value: "smoothleft", label: "Smooth left" },
+];
+
 // ----- Helpers --------------------------------------------------------------
 
 const fmt = (s: number) => {
@@ -87,123 +103,127 @@ const fmt = (s: number) => {
 };
 
 const probe = (file: File) =>
-  new Promise<number>((resolve) => {
+  new Promise<{ duration: number; width: number; height: number }>((resolve) => {
     const v = document.createElement("video");
     v.preload = "metadata";
-    v.onloadedmetadata = () => resolve(v.duration || 0);
-    v.onerror = () => resolve(0);
+    v.onloadedmetadata = () =>
+      resolve({ duration: v.duration || 0, width: v.videoWidth || 1280, height: v.videoHeight || 720 });
+    v.onerror = () => resolve({ duration: 0, width: 1280, height: 720 });
     v.src = URL.createObjectURL(file);
   });
 
 const uid = () => Math.random().toString(36).slice(2);
 
-// Build the long video filter chain from settings, returning [vfChain, afChain]
-const buildFilters = (s: Settings, exp: ExportSettings) => {
-  const vf: string[] = [];
+const hex = (c: string) => c.replace("#", "0x");
 
+// Build vf list (does not include chromakey or image overlay — handled in filter_complex)
+const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
+  const vf: string[] = [];
   if (s.cropOn) {
-    vf.push(
-      `crop=iw*${s.crop.w / 100}:ih*${s.crop.h / 100}:iw*${s.crop.x / 100}:ih*${s.crop.y / 100}`,
-    );
+    vf.push(`crop=iw*${s.crop.w / 100}:ih*${s.crop.h / 100}:iw*${s.crop.x / 100}:ih*${s.crop.y / 100}`);
   }
   if (s.rotate === 90) vf.push("transpose=1");
   else if (s.rotate === 180) vf.push("transpose=1,transpose=1");
   else if (s.rotate === 270) vf.push("transpose=2");
 
-  // Color effects
-  const eq = `eq=brightness=${s.brightness.toFixed(2)}:contrast=${s.contrast.toFixed(2)}:saturation=${s.saturation.toFixed(2)}`;
-  vf.push(eq);
+  vf.push(`eq=brightness=${s.brightness.toFixed(2)}:contrast=${s.contrast.toFixed(2)}:saturation=${s.saturation.toFixed(2)}`);
+  if (s.hue !== 0) vf.push(`hue=h=${s.hue}`);
   if (s.blur > 0) vf.push(`boxblur=${s.blur}:${s.blur}`);
   if (s.sharpen > 0) vf.push(`unsharp=5:5:${s.sharpen.toFixed(2)}:5:5:0`);
   if (s.vignette) vf.push("vignette=PI/4");
 
-  // Speed (video)
+  // LUT - written into memfs as 'lut.cube' if present
+  // The caller decides whether to inject this filter (we mark it with placeholder)
+  // (handled in doExport directly)
+
+  if (s.reverse) vf.push("reverse");
   if (s.speed !== 1) vf.push(`setpts=${(1 / s.speed).toFixed(4)}*PTS`);
 
-  // Resolution
   const res = RES_MAP[exp.resolution];
   if (res) vf.push(`scale=${res}:force_original_aspect_ratio=decrease,pad=${res}:(ow-iw)/2:(oh-ih)/2`);
 
-  // Animated text overlays
   for (const t of s.texts) {
     if (!t.text.trim()) continue;
+    const shadow = t.shadow ? `:shadowcolor=black@0.6:shadowx=2:shadowy=2` : "";
+    const outline = t.outlineWidth > 0
+      ? `:bordercolor=${t.outlineColor}:borderw=${t.outlineWidth}`
+      : "";
     const txt = escDraw(t.text);
     const between = `between(t,${t.start.toFixed(2)},${t.end.toFixed(2)})`;
     const dur = Math.max(0.1, Math.min(0.6, (t.end - t.start) / 3));
     let xExpr = `(w-text_w)*${t.x / 100}`;
     let alpha = "1";
     if (t.anim === "fade") {
-      alpha =
-        `if(lt(t-${t.start},${dur}),(t-${t.start})/${dur},` +
-        `if(gt(t,${t.end - dur}),(${t.end}-t)/${dur},1))`;
+      alpha = `if(lt(t-${t.start},${dur}),(t-${t.start})/${dur},if(gt(t,${t.end - dur}),(${t.end}-t)/${dur},1))`;
     } else if (t.anim === "slide") {
       xExpr = `if(lt(t-${t.start},${dur}),(w-text_w)*${t.x / 100}-(1-(t-${t.start})/${dur})*w,(w-text_w)*${t.x / 100})`;
     }
     if (t.anim === "typewriter") {
-      // emit one drawtext per character revealed
       const chars = Array.from(t.text).slice(0, 50);
       const step = (t.end - t.start) / Math.max(1, chars.length * 1.5);
       for (let i = 1; i <= chars.length; i++) {
         const sub = escDraw(chars.slice(0, i).join(""));
         const cueStart = t.start + (i - 1) * step;
-        const enable =
-          i === chars.length
-            ? `between(t,${cueStart.toFixed(2)},${t.end.toFixed(2)})`
-            : `between(t,${cueStart.toFixed(2)},${(cueStart + step).toFixed(2)})`;
+        const enable = i === chars.length
+          ? `between(t,${cueStart.toFixed(2)},${t.end.toFixed(2)})`
+          : `between(t,${cueStart.toFixed(2)},${(cueStart + step).toFixed(2)})`;
         vf.push(
-          `drawtext=fontfile=font.ttf:text='${sub}':fontcolor=${t.color}:` +
-          `fontsize=${t.fontSize}:x=${xExpr}:y=(h-text_h)*${t.y / 100}:` +
-          `box=1:boxcolor=black@0.4:boxborderw=8:enable='${enable}'`,
+          `drawtext=fontfile=font.ttf:text='${sub}':fontcolor=${t.color}:fontsize=${t.fontSize}` +
+          `:x=${xExpr}:y=(h-text_h)*${t.y / 100}${shadow}${outline}` +
+          `:box=1:boxcolor=black@0.4:boxborderw=8:enable='${enable}'`,
         );
       }
     } else {
       vf.push(
-        `drawtext=fontfile=font.ttf:text='${txt}':fontcolor=${t.color}:` +
-        `fontsize=${t.fontSize}:x=${xExpr}:y=(h-text_h)*${t.y / 100}:` +
-        `box=1:boxcolor=black@0.4:boxborderw=10:alpha='${alpha}':enable='${between}'`,
+        `drawtext=fontfile=font.ttf:text='${txt}':fontcolor=${t.color}:fontsize=${t.fontSize}` +
+        `:x=${xExpr}:y=(h-text_h)*${t.y / 100}${shadow}${outline}` +
+        `:box=1:boxcolor=black@0.4:boxborderw=10:alpha='${alpha}':enable='${between}'`,
       );
     }
   }
 
-  // Subtitles burn-in (one drawtext per cue)
   for (const cue of s.subs) {
     const enable = `between(t,${cue.start.toFixed(2)},${cue.end.toFixed(2)})`;
     vf.push(
-      `drawtext=fontfile=font.ttf:text='${escDraw(cue.text)}':fontcolor=${s.subStyle.color}:` +
-      `fontsize=${s.subStyle.fontSize}:x=(w-text_w)/2:y=(h-text_h)*${s.subStyle.y / 100}:` +
-      `box=1:boxcolor=black@0.55:boxborderw=12:enable='${enable}'`,
+      `drawtext=fontfile=font.ttf:text='${escDraw(cue.text)}':fontcolor=${s.subStyle.color}` +
+      `:fontsize=${s.subStyle.fontSize}:x=(w-text_w)/2:y=(h-text_h)*${s.subStyle.y / 100}` +
+      `:box=1:boxcolor=black@0.55:boxborderw=12:enable='${enable}'`,
     );
   }
+  return vf;
+};
 
-  // Audio
+const buildAfList = (s: Settings): string[] => {
   const af: string[] = [];
-  if (!s.mute) {
-    if (s.volume !== 1) af.push(`volume=${s.volume.toFixed(2)}`);
-    if (s.fadeIn > 0) af.push(`afade=t=in:st=0:d=${s.fadeIn}`);
-    if (s.fadeOut > 0) {
-      const dur = (s.trimEnd - s.trimStart) / s.speed;
-      af.push(`afade=t=out:st=${Math.max(0, dur - s.fadeOut).toFixed(2)}:d=${s.fadeOut}`);
-    }
-    if (s.speed !== 1) {
-      let sp = s.speed;
-      const parts: string[] = [];
-      while (sp > 2) { parts.push("atempo=2"); sp /= 2; }
-      while (sp < 0.5) { parts.push("atempo=0.5"); sp *= 2; }
-      parts.push(`atempo=${sp.toFixed(4)}`);
-      af.push(parts.join(","));
-    }
+  if (s.mute) return af;
+  if (s.denoise) af.push("afftdn=nr=12:nf=-25");
+  if (s.volume !== 1) af.push(`volume=${s.volume.toFixed(2)}`);
+  if (s.fadeIn > 0) af.push(`afade=t=in:st=0:d=${s.fadeIn}`);
+  if (s.fadeOut > 0) {
+    const dur = (s.trimEnd - s.trimStart) / s.speed;
+    af.push(`afade=t=out:st=${Math.max(0, dur - s.fadeOut).toFixed(2)}:d=${s.fadeOut}`);
   }
-  return { vf, af };
+  if (s.reverse) af.push("areverse");
+  if (s.speed !== 1) {
+    let sp = s.speed;
+    const parts: string[] = [];
+    while (sp > 2) { parts.push("atempo=2"); sp /= 2; }
+    while (sp < 0.5) { parts.push("atempo=0.5"); sp *= 2; }
+    parts.push(`atempo=${sp.toFixed(4)}`);
+    af.push(parts.join(","));
+  }
+  return af;
 };
 
 // ----- Component ------------------------------------------------------------
 
-const STORAGE_KEY = "videoeditor.settings.v1";
+const STORAGE_KEY = "videoeditor.settings.v2";
 
 const VideoEditor = () => {
   const [clips, setClips] = useState<Clip[]>([]);
   const [activeIdx, setActiveIdx] = useState(0);
   const [settingsMap, setSettingsMap] = useState<Record<string, Settings>>({});
+  const [lutMap, setLutMap] = useState<Record<string, { name: string; text: string }>>({});
   const [history, setHistory] = useState<Record<string, Settings[]>>({});
   const [future, setFuture] = useState<Record<string, Settings[]>>({});
   const [exportS, setExportS] = useState<ExportSettings>(DEF_EXPORT);
@@ -212,20 +232,24 @@ const VideoEditor = () => {
   const [stage, setStage] = useState("");
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [resultName, setResultName] = useState("edited.mp4");
-  const [mergeTransition, setMergeTransition] = useState<"none" | "fade" | "fadeblack">("none");
+  const [mergeTransition, setMergeTransition] = useState<string>("none");
   const [transitionDur, setTransitionDur] = useState(0.8);
   const [recording, setRecording] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const recRef = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream } | null>(null);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const imgRef = useRef<HTMLInputElement>(null);
   const srtRef = useRef<HTMLInputElement>(null);
+  const lutRef = useRef<HTMLInputElement>(null);
+  const projRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     document.title = "Video Editor — StudentTools";
     const meta = document.querySelector('meta[name="description"]') ||
       document.head.appendChild(Object.assign(document.createElement("meta"), { name: "description" }));
-    meta.setAttribute("content", "In-browser video editor: trim, merge with transitions, effects, animated text, subtitles, screen recording — runs locally.");
+    meta.setAttribute("content", "Browser-based video editor with chroma key, LUTs, transitions, animated text, subtitles, GIF & frame export.");
   }, []);
 
   const active = clips[activeIdx];
@@ -233,8 +257,9 @@ const VideoEditor = () => {
     () => (active ? settingsMap[active.id] ?? { ...DEF, trimEnd: active.duration } : DEF),
     [active, settingsMap],
   );
+  const activeLut = active ? lutMap[active.id] : undefined;
 
-  // Autosave (overlay/effect data only; not blobs)
+  // Autosave (slim — no blobs)
   useEffect(() => {
     try {
       const slim: Record<string, Omit<Settings, "image">> = {};
@@ -242,16 +267,18 @@ const VideoEditor = () => {
         const { image, ...rest } = v;
         slim[k] = rest;
       }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ slim, exportS }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ slim, exportS, mergeTransition, transitionDur }));
     } catch {}
-  }, [settingsMap, exportS]);
+  }, [settingsMap, exportS, mergeTransition, transitionDur]);
 
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed?.exportS) setExportS({ ...DEF_EXPORT, ...parsed.exportS });
+      const p = JSON.parse(raw);
+      if (p?.exportS) setExportS({ ...DEF_EXPORT, ...p.exportS });
+      if (p?.mergeTransition) setMergeTransition(p.mergeTransition);
+      if (typeof p?.transitionDur === "number") setTransitionDur(p.transitionDur);
     } catch {}
   }, []);
 
@@ -269,7 +296,7 @@ const VideoEditor = () => {
     [active],
   );
 
-  const undo = () => {
+  const undo = useCallback(() => {
     if (!active) return;
     const stack = history[active.id] ?? [];
     if (!stack.length) return;
@@ -279,8 +306,9 @@ const VideoEditor = () => {
       return { ...m, [active.id]: prev };
     });
     setHistory((h) => ({ ...h, [active.id]: stack.slice(0, -1) }));
-  };
-  const redo = () => {
+  }, [active, history]);
+
+  const redo = useCallback(() => {
     if (!active) return;
     const stack = future[active.id] ?? [];
     if (!stack.length) return;
@@ -290,7 +318,34 @@ const VideoEditor = () => {
       return { ...m, [active.id]: next };
     });
     setFuture((f) => ({ ...f, [active.id]: stack.slice(0, -1) }));
-  };
+  }, [active, future]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
+      const v = videoRef.current;
+      if (e.key === " " && v) {
+        e.preventDefault();
+        if (v.paused) v.play(); else v.pause();
+      } else if (e.key === "ArrowLeft" && v) {
+        e.preventDefault(); v.currentTime = Math.max(0, v.currentTime - (e.shiftKey ? 5 : 1));
+      } else if (e.key === "ArrowRight" && v) {
+        e.preventDefault(); v.currentTime = Math.min(v.duration, v.currentTime + (e.shiftKey ? 5 : 1));
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault(); undo();
+      } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))) {
+        e.preventDefault(); redo();
+      } else if (e.key.toLowerCase() === "m") {
+        update({ mute: !settings.mute });
+      } else if (e.key === "?") {
+        setShortcutsOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo, update, settings.mute]);
 
   // --- Clip ops ---
   const addFiles = useCallback(async (files: File[]) => {
@@ -298,9 +353,9 @@ const VideoEditor = () => {
     if (!vids.length) { toast.error("Please choose video files"); return; }
     const nc: Clip[] = [];
     for (const f of vids) {
-      const d = await probe(f);
+      const meta = await probe(f);
       const id = `${f.name}-${Date.now()}-${uid()}`;
-      nc.push({ id, file: f, url: URL.createObjectURL(f), duration: d });
+      nc.push({ id, file: f, url: URL.createObjectURL(f), ...meta });
     }
     setClips((p) => [...p, ...nc]);
     setSettingsMap((m) => {
@@ -319,6 +374,7 @@ const VideoEditor = () => {
       return next;
     });
     setSettingsMap((m) => { const n = { ...m }; delete n[id]; return n; });
+    setLutMap((m) => { const n = { ...m }; delete n[id]; return n; });
   };
 
   // --- FFmpeg runner ---
@@ -353,32 +409,52 @@ const VideoEditor = () => {
       await ensureFont(ff);
       const inName = `in_${uid()}.mp4`;
       await ff.writeFile(inName, await fetchFile(active.file));
-      const { vf, af } = buildFilters(settings, exportS);
+
+      // Write LUT if present
+      const useLut = !!activeLut;
+      if (useLut) {
+        await ff.writeFile("lut.cube", new TextEncoder().encode(activeLut!.text));
+      }
+
+      const vf = buildVfList(settings, exportS);
+      if (useLut) vf.splice(1, 0, "lut3d=file=lut.cube"); // after crop/rotate, before color
+      const af = buildAfList(settings);
 
       const ext = exportS.format;
       const out = `out_${uid()}.${ext}`;
       const args: string[] = [];
+      const dur = (settings.trimEnd - settings.trimStart) / settings.speed;
       args.push("-ss", String(settings.trimStart), "-to", String(settings.trimEnd), "-i", inName);
 
+      let imgIdx = -1;
       if (settings.image) {
+        imgIdx = 1;
         const imgName = `ovl_${uid()}.png`;
         await ff.writeFile(imgName, await fetchFile(settings.image.file));
         args.push("-i", imgName);
-        // overlay then run vf via filter_complex
-        const filterChain = vf.join(",");
-        const fc =
-          `[1:v]scale=iw*${settings.image.width / 100}:-1[ovl];` +
-          `[0:v]${filterChain ? filterChain + "," : ""}null[base];` +
-          `[base][ovl]overlay=(main_w-overlay_w)*${settings.image.x / 100}:(main_h-overlay_h)*${settings.image.y / 100}[v]`;
-        args.push("-filter_complex", fc, "-map", "[v]");
-        if (settings.mute) args.push("-an");
-        else if (af.length) args.push("-map", "0:a?", "-af", af.join(","));
-        else args.push("-map", "0:a?");
-      } else {
-        if (vf.length) args.push("-vf", vf.join(","));
-        if (settings.mute) args.push("-an");
-        else if (af.length) args.push("-af", af.join(","));
       }
+
+      // Build filter_complex
+      let chain = `[0:v]${vf.length ? vf.join(",") : "null"}`;
+      let label = "vbase";
+      chain += `[${label}]`;
+
+      if (settings.chromaKey.on) {
+        chain += `;[${label}]chromakey=color=${hex(settings.chromaKey.color)}:similarity=${settings.chromaKey.similarity.toFixed(2)}:blend=${settings.chromaKey.blend.toFixed(2)}[ck]`;
+        chain += `;color=c=${settings.chromaKey.bg.replace("#", "0x")}:s=${active.width}x${active.height}:d=${dur.toFixed(2)}[bg]`;
+        chain += `;[bg][ck]overlay=shortest=1[vck]`;
+        label = "vck";
+      }
+      if (imgIdx > 0 && settings.image) {
+        chain += `;[${imgIdx}:v]scale=iw*${settings.image.width / 100}:-1[ovl]`;
+        chain += `;[${label}][ovl]overlay=(main_w-overlay_w)*${settings.image.x / 100}:(main_h-overlay_h)*${settings.image.y / 100}[vimg]`;
+        label = "vimg";
+      }
+
+      args.push("-filter_complex", chain, "-map", `[${label}]`);
+      if (settings.mute) args.push("-an");
+      else if (af.length) args.push("-map", "0:a?", "-af", af.join(","));
+      else args.push("-map", "0:a?");
 
       if (ext === "mp4") {
         args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(exportS.crf));
@@ -395,45 +471,34 @@ const VideoEditor = () => {
   const doMerge = () =>
     run("Merging clips", async (ff) => {
       if (clips.length < 2) throw new Error("Need 2+ clips");
-      const names: string[] = [];
-      const durs: number[] = [];
+      const names: string[] = []; const durs: number[] = [];
       for (let i = 0; i < clips.length; i++) {
         const n = `c${i}.mp4`;
         await ff.writeFile(n, await fetchFile(clips[i].file));
-        names.push(n);
-        durs.push(clips[i].duration);
+        names.push(n); durs.push(clips[i].duration);
       }
       const args: string[] = [];
       names.forEach((n) => args.push("-i", n));
       let filter = "";
       if (mergeTransition === "none") {
-        filter =
-          names.map((_, i) => `[${i}:v:0][${i}:a:0]`).join("") +
+        filter = names.map((_, i) => `[${i}:v:0][${i}:a:0]`).join("") +
           `concat=n=${names.length}:v=1:a=1[outv][outa]`;
       } else {
-        // xfade chain
-        const t = mergeTransition === "fade" ? "fade" : "fadeblack";
-        let cur = "0:v";
-        let curA = "0:a";
-        let acc = 0;
+        let cur = "0:v"; let curA = "0:a"; let acc = 0;
         for (let i = 1; i < names.length; i++) {
           const offset = (acc += durs[i - 1] - transitionDur);
           const outV = i === names.length - 1 ? "outv" : `v${i}`;
           const outA = i === names.length - 1 ? "outa" : `a${i}`;
           filter +=
-            `[${cur}][${i}:v]xfade=transition=${t}:duration=${transitionDur}:offset=${offset.toFixed(3)}[${outV}];` +
+            `[${cur}][${i}:v]xfade=transition=${mergeTransition}:duration=${transitionDur}:offset=${offset.toFixed(3)}[${outV}];` +
             `[${curA}][${i}:a]acrossfade=d=${transitionDur}[${outA}];`;
           cur = outV; curA = outA;
         }
         filter = filter.replace(/;$/, "");
       }
       const out = `merged_${uid()}.mp4`;
-      args.push(
-        "-filter_complex", filter,
-        "-map", "[outv]", "-map", "[outa]",
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
-        "-c:a", "aac", out,
-      );
+      args.push("-filter_complex", filter, "-map", "[outv]", "-map", "[outa]",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-c:a", "aac", out);
       await ff.exec(args);
       return { outName: out };
     });
@@ -451,12 +516,34 @@ const VideoEditor = () => {
       return { outName: out, mime: fmt === "mp3" ? "audio/mpeg" : "audio/wav", downloadName: out };
     });
 
+  const doFrameExport = () =>
+    run("Capturing frame", async (ff) => {
+      const inName = `in_${uid()}.mp4`;
+      await ff.writeFile(inName, await fetchFile(active.file));
+      const t = videoRef.current?.currentTime ?? settings.trimStart;
+      const out = `frame_${uid()}.png`;
+      await ff.exec(["-ss", String(t), "-i", inName, "-vframes", "1", out]);
+      return { outName: out, mime: "image/png", downloadName: out };
+    });
+
+  const doGif = () =>
+    run("Building GIF", async (ff) => {
+      const inName = `in_${uid()}.mp4`;
+      await ff.writeFile(inName, await fetchFile(active.file));
+      const out = `clip_${uid()}.gif`;
+      await ff.exec([
+        "-ss", String(settings.trimStart), "-to", String(settings.trimEnd),
+        "-i", inName,
+        "-vf", "fps=12,scale=480:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle",
+        out,
+      ]);
+      return { outName: out, mime: "image/gif", downloadName: out };
+    });
+
   // --- Screen recording ---
   const startRecord = async () => {
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true, audio: true,
-      });
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
       const mr = new MediaRecorder(stream, { mimeType: "video/webm" });
       const chunks: Blob[] = [];
       mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -471,9 +558,7 @@ const VideoEditor = () => {
       recRef.current = { mr, chunks, stream };
       setRecording(true);
       stream.getVideoTracks()[0].onended = () => stopRecord();
-    } catch (e) {
-      toast.error("Recording cancelled");
-    }
+    } catch { toast.error("Recording cancelled"); }
   };
   const stopRecord = () => {
     recRef.current?.mr.stop();
@@ -492,11 +577,10 @@ const VideoEditor = () => {
     update((s) => ({
       ...s,
       texts: [...s.texts, {
-        id: uid(),
-        text: "New caption",
+        id: uid(), text: "New caption",
         x: 50, y: 80, fontSize: 48, color: "#ffffff",
-        start: 0, end: Math.min(3, s.trimEnd || 3),
-        anim: "fade",
+        start: 0, end: Math.min(3, s.trimEnd || 3), anim: "fade",
+        shadow: true, outlineWidth: 0, outlineColor: "#000000",
       }],
     }));
   const updateText = (id: string, patch: Partial<TextOverlay>) =>
@@ -510,6 +594,53 @@ const VideoEditor = () => {
     toast.success(`Loaded ${cues.length} subtitle cues`);
   };
 
+  const loadLut = async (file: File) => {
+    if (!active) return;
+    const text = await file.text();
+    setLutMap((m) => ({ ...m, [active.id]: { name: file.name, text } }));
+    toast.success(`Loaded LUT: ${file.name}`);
+  };
+
+  const saveProject = () => {
+    const slim: Record<string, any> = {};
+    for (const [k, v] of Object.entries(settingsMap)) {
+      const clip = clips.find((c) => c.id === k);
+      if (!clip) continue;
+      const { image, ...rest } = v;
+      slim[`${clip.file.name}::${clip.duration.toFixed(2)}`] = rest;
+    }
+    const payload = { settings: slim, exportS, mergeTransition, transitionDur, version: 2 };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `videoeditor-project-${Date.now()}.json`;
+    a.click();
+  };
+
+  const loadProject = async (file: File) => {
+    try {
+      const p = JSON.parse(await file.text());
+      if (p.exportS) setExportS({ ...DEF_EXPORT, ...p.exportS });
+      if (p.mergeTransition) setMergeTransition(p.mergeTransition);
+      if (typeof p.transitionDur === "number") setTransitionDur(p.transitionDur);
+      if (p.settings) {
+        const next: Record<string, Settings> = { ...settingsMap };
+        let matched = 0;
+        for (const c of clips) {
+          const key = `${c.file.name}::${c.duration.toFixed(2)}`;
+          if (p.settings[key]) {
+            next[c.id] = { ...DEF, ...p.settings[key], image: settingsMap[c.id]?.image ?? null };
+            matched++;
+          }
+        }
+        setSettingsMap(next);
+        toast.success(`Project loaded · matched ${matched}/${clips.length} clips`);
+      }
+    } catch {
+      toast.error("Invalid project file");
+    }
+  };
+
   // ----- UI ----------------------------------------------------------------
 
   return (
@@ -519,17 +650,33 @@ const VideoEditor = () => {
           <ArrowLeft className="w-4 h-4" /> Back to tools
         </Link>
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={undo} disabled={!active || !(history[active.id]?.length)}>
+          <Button size="sm" variant="ghost" onClick={undo} disabled={!active || !(history[active.id]?.length)} title="Undo (Ctrl+Z)">
             <Undo2 className="w-4 h-4" />
           </Button>
-          <Button size="sm" variant="ghost" onClick={redo} disabled={!active || !(future[active.id]?.length)}>
+          <Button size="sm" variant="ghost" onClick={redo} disabled={!active || !(future[active.id]?.length)} title="Redo (Ctrl+Y)">
             <Redo2 className="w-4 h-4" />
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setShortcutsOpen((o) => !o)} title="Keyboard shortcuts (?)">
+            <Keyboard className="w-4 h-4" />
           </Button>
           <span className="hidden sm:inline-flex text-xs text-muted-foreground items-center gap-1">
             <Save className="w-3 h-3" /> Autosaved
           </span>
         </div>
       </header>
+
+      {shortcutsOpen && (
+        <div className="container max-w-7xl">
+          <div className="rounded-2xl border bg-card p-4 text-xs grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
+            <div><kbd className="px-1.5 py-0.5 rounded border bg-muted">Space</kbd> Play / pause</div>
+            <div><kbd className="px-1.5 py-0.5 rounded border bg-muted">←</kbd> / <kbd className="px-1.5 py-0.5 rounded border bg-muted">→</kbd> Seek ±1s (Shift = 5s)</div>
+            <div><kbd className="px-1.5 py-0.5 rounded border bg-muted">M</kbd> Toggle mute</div>
+            <div><kbd className="px-1.5 py-0.5 rounded border bg-muted">Ctrl+Z</kbd> Undo</div>
+            <div><kbd className="px-1.5 py-0.5 rounded border bg-muted">Ctrl+Y</kbd> Redo</div>
+            <div><kbd className="px-1.5 py-0.5 rounded border bg-muted">?</kbd> Toggle this panel</div>
+          </div>
+        </div>
+      )}
 
       <main className="container max-w-7xl pb-24">
         <section className="text-center pt-6">
@@ -538,13 +685,12 @@ const VideoEditor = () => {
           </span>
           <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight mt-3">Edit videos in your browser</h1>
           <p className="text-muted-foreground text-lg max-w-2xl mx-auto mt-3">
-            Trim, merge with transitions, color-grade, add animated text & subtitles, record your screen — all locally.
+            Trim · merge with 12 transitions · color & LUT · chroma key · animated text · subtitles · GIF · screen record — all locally.
           </p>
         </section>
 
         <section className="mt-10 grid lg:grid-cols-[1fr_340px] gap-6">
           <div className="space-y-4">
-            {/* Upload */}
             <div
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
@@ -560,9 +706,9 @@ const VideoEditor = () => {
 
             {active && (
               <div className="rounded-2xl border bg-card/50 overflow-hidden">
-                <video src={active.url} controls className="w-full max-h-[480px] bg-black" />
+                <video ref={videoRef} src={active.url} controls className="w-full max-h-[480px] bg-black" />
                 <div className="p-3 text-xs text-muted-foreground flex justify-between">
-                  <span className="truncate pr-2">{active.file.name}</span>
+                  <span className="truncate pr-2">{active.file.name} · {active.width}×{active.height}</span>
                   <span>{fmt(active.duration)}</span>
                 </div>
               </div>
@@ -571,13 +717,15 @@ const VideoEditor = () => {
             {resultUrl && (
               <div className="rounded-2xl border-2 border-primary/30 bg-primary/5 overflow-hidden">
                 <div className="p-3 flex justify-between items-center">
-                  <span className="font-medium text-sm">Result</span>
+                  <span className="font-medium text-sm">Result · {resultName}</span>
                   <Button size="sm" onClick={download}>
                     <Download className="w-4 h-4" /> Download
                   </Button>
                 </div>
-                {resultUrl.includes("blob:") && resultName.match(/\.(mp3|wav)$/) ? (
+                {resultName.match(/\.(mp3|wav)$/) ? (
                   <audio src={resultUrl} controls className="w-full" />
+                ) : resultName.match(/\.(png|gif)$/) ? (
+                  <img src={resultUrl} alt="result" className="w-full max-h-[480px] object-contain bg-black" />
                 ) : (
                   <video src={resultUrl} controls className="w-full max-h-[480px] bg-black" />
                 )}
@@ -585,7 +733,6 @@ const VideoEditor = () => {
             )}
           </div>
 
-          {/* Clips & record */}
           <aside className="space-y-4">
             <div className="rounded-2xl border bg-card/50 p-4">
               <div className="flex items-center justify-between mb-3">
@@ -619,12 +766,12 @@ const VideoEditor = () => {
               {clips.length >= 2 && (
                 <div className="mt-3 space-y-2 border-t pt-3">
                   <Label className="text-xs">Merge transition</Label>
-                  <Select value={mergeTransition} onValueChange={(v) => setMergeTransition(v as any)}>
+                  <Select value={mergeTransition} onValueChange={setMergeTransition}>
                     <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">Cut (no transition)</SelectItem>
-                      <SelectItem value="fade">Crossfade</SelectItem>
-                      <SelectItem value="fadeblack">Fade through black</SelectItem>
+                      {TRANSITIONS.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                   {mergeTransition !== "none" && (
@@ -648,6 +795,21 @@ const VideoEditor = () => {
                 </Button>
               )}
             </div>
+
+            <div className="rounded-2xl border bg-card/50 p-4 space-y-2">
+              <h3 className="font-medium text-sm flex items-center gap-1.5"><Save className="w-4 h-4" /> Project</h3>
+              <div className="grid grid-cols-2 gap-2">
+                <Button size="sm" variant="outline" onClick={saveProject}>
+                  <FileDown className="w-4 h-4" /> Save
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => projRef.current?.click()}>
+                  <FileUp className="w-4 h-4" /> Load
+                </Button>
+              </div>
+              <input ref={projRef} type="file" accept="application/json,.json" className="hidden"
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) loadProject(f); e.target.value = ""; }} />
+              <p className="text-[10px] text-muted-foreground">Re-upload the same video files first, then load the JSON.</p>
+            </div>
           </aside>
         </section>
 
@@ -667,9 +829,10 @@ const VideoEditor = () => {
                 <TabsTrigger value="trim"><Scissors className="w-4 h-4 mr-1" />Trim</TabsTrigger>
                 <TabsTrigger value="transform"><Gauge className="w-4 h-4 mr-1" />Transform</TabsTrigger>
                 <TabsTrigger value="effects"><Sparkles className="w-4 h-4 mr-1" />Effects</TabsTrigger>
+                <TabsTrigger value="key"><Eraser className="w-4 h-4 mr-1" />Chroma</TabsTrigger>
                 <TabsTrigger value="audio"><Music className="w-4 h-4 mr-1" />Audio</TabsTrigger>
                 <TabsTrigger value="text"><Type className="w-4 h-4 mr-1" />Text</TabsTrigger>
-                <TabsTrigger value="subs"><Subtitles className="w-4 h-4 mr-1" />Subtitles</TabsTrigger>
+                <TabsTrigger value="subs"><Subtitles className="w-4 h-4 mr-1" />Subs</TabsTrigger>
                 <TabsTrigger value="image"><ImageIcon className="w-4 h-4 mr-1" />Image</TabsTrigger>
                 <TabsTrigger value="export"><Download className="w-4 h-4 mr-1" />Export</TabsTrigger>
               </TabsList>
@@ -711,6 +874,9 @@ const VideoEditor = () => {
                   <Button variant={settings.cropOn ? "default" : "outline"} onClick={() => update({ cropOn: !settings.cropOn })} className="w-fit">
                     {settings.cropOn ? "Crop enabled" : "Enable crop"}
                   </Button>
+                  <Button variant={settings.reverse ? "default" : "outline"} onClick={() => update({ reverse: !settings.reverse })} className="w-fit">
+                    {settings.reverse ? "Reverse on" : "Reverse playback"}
+                  </Button>
                 </div>
                 {settings.cropOn && (
                   <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t">
@@ -719,6 +885,9 @@ const VideoEditor = () => {
                     <div><Label>Width: {settings.crop.w}%</Label><Slider min={10} max={100} step={1} value={[settings.crop.w]} onValueChange={(v) => update({ crop: { ...settings.crop, w: v[0] } })} /></div>
                     <div><Label>Height: {settings.crop.h}%</Label><Slider min={10} max={100} step={1} value={[settings.crop.h]} onValueChange={(v) => update({ crop: { ...settings.crop, h: v[0] } })} /></div>
                   </div>
+                )}
+                {settings.reverse && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">Reverse uses a lot of memory — keep clip under ~30s for best results.</p>
                 )}
               </TabsContent>
 
@@ -731,6 +900,8 @@ const VideoEditor = () => {
                     <Slider min={0} max={2} step={0.05} value={[settings.contrast]} onValueChange={(v) => update({ contrast: v[0] })} /></div>
                   <div><Label>Saturation: {settings.saturation.toFixed(2)}</Label>
                     <Slider min={0} max={3} step={0.05} value={[settings.saturation]} onValueChange={(v) => update({ saturation: v[0] })} /></div>
+                  <div><Label>Hue rotation: {settings.hue}°</Label>
+                    <Slider min={-180} max={180} step={5} value={[settings.hue]} onValueChange={(v) => update({ hue: v[0] })} /></div>
                   <div><Label>Blur: {settings.blur}</Label>
                     <Slider min={0} max={20} step={1} value={[settings.blur]} onValueChange={(v) => update({ blur: v[0] })} /></div>
                   <div><Label>Sharpen: {settings.sharpen.toFixed(2)}</Label>
@@ -742,11 +913,62 @@ const VideoEditor = () => {
                 <div className="border-t pt-3 flex flex-wrap gap-2">
                   <span className="text-xs text-muted-foreground self-center mr-2">Presets:</span>
                   <Button size="sm" variant="outline" onClick={() => update({ brightness: 0.1, contrast: 1.2, saturation: 1.3 })}>Vivid</Button>
-                  <Button size="sm" variant="outline" onClick={() => update({ brightness: 0, contrast: 1, saturation: 0 })}>B&amp;W</Button>
+                  <Button size="sm" variant="outline" onClick={() => update({ saturation: 0 })}>B&amp;W</Button>
                   <Button size="sm" variant="outline" onClick={() => update({ brightness: 0.05, contrast: 0.95, saturation: 0.7, vignette: true })}>Vintage</Button>
-                  <Button size="sm" variant="outline" onClick={() => update({ brightness: 0, contrast: 1.1, saturation: 0.8 })}>Film</Button>
-                  <Button size="sm" variant="ghost" onClick={() => update({ brightness: 0, contrast: 1, saturation: 1, blur: 0, sharpen: 0, vignette: false })}>Reset</Button>
+                  <Button size="sm" variant="outline" onClick={() => update({ brightness: 0, contrast: 1.1, saturation: 0.8, hue: 10 })}>Film</Button>
+                  <Button size="sm" variant="outline" onClick={() => update({ brightness: -0.05, contrast: 1.3, saturation: 0.6, hue: 200 })}>Cold</Button>
+                  <Button size="sm" variant="outline" onClick={() => update({ brightness: 0.05, contrast: 1.1, saturation: 1.1, hue: -15 })}>Warm</Button>
+                  <Button size="sm" variant="ghost" onClick={() => update({ brightness: 0, contrast: 1, saturation: 1, blur: 0, sharpen: 0, vignette: false, hue: 0 })}>Reset</Button>
                 </div>
+                <div className="border-t pt-3 space-y-2">
+                  <Label className="text-sm flex items-center justify-between">
+                    <span>3D LUT (.cube)</span>
+                    {activeLut && (
+                      <Button size="sm" variant="ghost" onClick={() => setLutMap((m) => { const n = { ...m }; delete n[active.id]; return n; })}>
+                        Remove
+                      </Button>
+                    )}
+                  </Label>
+                  <Button size="sm" variant="outline" onClick={() => lutRef.current?.click()}>
+                    <Upload className="w-4 h-4" /> {activeLut ? activeLut.name : "Load .cube LUT"}
+                  </Button>
+                  <input ref={lutRef} type="file" accept=".cube,text/plain" className="hidden"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) loadLut(f); e.target.value = ""; }} />
+                </div>
+              </TabsContent>
+
+              {/* CHROMA */}
+              <TabsContent value="key" className="rounded-2xl border bg-card/50 p-5 mt-4 space-y-5">
+                <Button variant={settings.chromaKey.on ? "default" : "outline"} onClick={() => update({ chromaKey: { ...settings.chromaKey, on: !settings.chromaKey.on } })}>
+                  {settings.chromaKey.on ? "Chroma key enabled" : "Enable chroma key"}
+                </Button>
+                {settings.chromaKey.on && (
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <Label>Key color (typically green)</Label>
+                      <input type="color" value={settings.chromaKey.color}
+                        onChange={(e) => update({ chromaKey: { ...settings.chromaKey, color: e.target.value } })}
+                        className="h-10 w-full rounded border" />
+                    </div>
+                    <div>
+                      <Label>Replacement background</Label>
+                      <input type="color" value={settings.chromaKey.bg}
+                        onChange={(e) => update({ chromaKey: { ...settings.chromaKey, bg: e.target.value } })}
+                        className="h-10 w-full rounded border" />
+                    </div>
+                    <div>
+                      <Label>Similarity: {settings.chromaKey.similarity.toFixed(2)}</Label>
+                      <Slider min={0.01} max={0.6} step={0.01} value={[settings.chromaKey.similarity]}
+                        onValueChange={(v) => update({ chromaKey: { ...settings.chromaKey, similarity: v[0] } })} />
+                    </div>
+                    <div>
+                      <Label>Blend: {settings.chromaKey.blend.toFixed(2)}</Label>
+                      <Slider min={0} max={0.5} step={0.01} value={[settings.chromaKey.blend]}
+                        onValueChange={(v) => update({ chromaKey: { ...settings.chromaKey, blend: v[0] } })} />
+                    </div>
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">Removes the chosen color and composites the video over the replacement background.</p>
               </TabsContent>
 
               {/* AUDIO */}
@@ -759,6 +981,9 @@ const VideoEditor = () => {
                   <div><Label>Fade out: {settings.fadeOut.toFixed(1)}s</Label>
                     <Slider min={0} max={5} step={0.1} value={[settings.fadeOut]} onValueChange={(v) => update({ fadeOut: v[0] })} /></div>
                 </div>
+                <Button variant={settings.denoise ? "default" : "outline"} onClick={() => update({ denoise: !settings.denoise })} className="w-fit">
+                  {settings.denoise ? "Noise reduction on" : "Enable noise reduction"}
+                </Button>
                 <div className="border-t pt-4 space-y-2">
                   <Label className="text-sm">Extract audio from this clip</Label>
                   <div className="flex gap-2">
@@ -805,6 +1030,15 @@ const VideoEditor = () => {
                           <Slider min={0} max={100} step={1} value={[t.y]} onValueChange={(v) => updateText(t.id, { y: v[0] })} /></div>
                         <div className="sm:col-span-2"><Label className="text-xs">Font size: {t.fontSize}px</Label>
                           <Slider min={12} max={144} step={2} value={[t.fontSize]} onValueChange={(v) => updateText(t.id, { fontSize: v[0] })} /></div>
+                        <div className="sm:col-span-2 flex items-end gap-2">
+                          <Button size="sm" variant={t.shadow ? "default" : "outline"} onClick={() => updateText(t.id, { shadow: !t.shadow })}>
+                            Shadow
+                          </Button>
+                        </div>
+                        <div><Label className="text-xs">Outline: {t.outlineWidth}px</Label>
+                          <Slider min={0} max={10} step={1} value={[t.outlineWidth]} onValueChange={(v) => updateText(t.id, { outlineWidth: v[0] })} /></div>
+                        <div><Label className="text-xs">Outline color</Label>
+                          <input type="color" value={t.outlineColor} onChange={(e) => updateText(t.id, { outlineColor: e.target.value })} className="h-8 w-full rounded border" /></div>
                       </div>
                     </div>
                   ))}
@@ -893,10 +1127,18 @@ const VideoEditor = () => {
                   </div>
                 </div>
                 <Button onClick={doExport} disabled={busy} size="lg" className="w-full">
-                  <Download className="w-4 h-4" /> Render & download
+                  <Download className="w-4 h-4" /> Render &amp; download
                 </Button>
+                <div className="border-t pt-4 grid sm:grid-cols-2 gap-3">
+                  <Button onClick={doFrameExport} disabled={busy} variant="outline">
+                    <ImageIcon className="w-4 h-4" /> Export current frame (PNG)
+                  </Button>
+                  <Button onClick={doGif} disabled={busy} variant="outline">
+                    <Film className="w-4 h-4" /> Export as GIF
+                  </Button>
+                </div>
                 <p className="text-xs text-muted-foreground">
-                  Applies trim, transform, effects, audio, text overlays, image overlay, and subtitles in a single pass.
+                  Applies trim, transform, effects, LUT, chroma key, audio, text overlays, image overlay, and subtitles in a single pass.
                 </p>
               </TabsContent>
             </Tabs>
@@ -904,11 +1146,11 @@ const VideoEditor = () => {
         )}
 
         <section className="mt-12 rounded-2xl border bg-muted/30 p-5 text-xs text-muted-foreground">
-          <p className="font-medium text-foreground mb-1">Not yet supported (would require a different architecture):</p>
+          <p className="font-medium text-foreground mb-1">Still not supported (would need a different architecture — WebGPU + WebCodecs + custom timeline engine):</p>
           <p>
-            Real-time multi-track timeline preview, WebGPU/WebCodecs hardware rendering, color wheels & curves,
-            LUT import, audio EQ/compressor/reverb, keyframe animation system, 3D perspective, blend modes,
-            chroma key, beat detection, noise reduction, ProRes/AV1/H.265 export.
+            Real-time multi-track timeline preview, color wheels & curves editor, audio EQ/compressor/reverb,
+            keyframe animation system, 3D perspective, blend modes, beat detection, ProRes/AV1/H.265 export,
+            hardware-accelerated encoding.
           </p>
         </section>
       </main>
