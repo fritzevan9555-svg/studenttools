@@ -626,6 +626,19 @@ const VideoEditor = () => {
       return { outName: out, mime: "image/gif", downloadName: out };
     });
 
+  const doWaveform = () =>
+    run("Rendering waveform", async (ff) => {
+      const inName = `in_${uid()}.mp4`;
+      await ff.writeFile(inName, await fetchFile(active.file));
+      const out = `waveform_${uid()}.png`;
+      await ff.exec([
+        "-i", inName,
+        "-filter_complex", "[0:a]showwavespic=s=1280x320:colors=0x6366f1[v]",
+        "-map", "[v]", "-frames:v", "1", out,
+      ]);
+      return { outName: out, mime: "image/png", downloadName: out };
+    });
+
   // --- Screen recording ---
   const startRecord = async () => {
     try {
