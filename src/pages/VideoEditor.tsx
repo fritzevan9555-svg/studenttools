@@ -116,7 +116,7 @@ const DEF_AFX: AudioFx = {
   loudnorm: false, reverb: 0, pitch: 0,
 };
 const DEF_FX: CreativeFx = {
-  kenBurns: "off", mirror: "off", kaleido: false, pixelate: 0, curves: "none", mask: "none",
+  kenBurns: "off", mirror: "off", edges: false, pixelate: 0, curves: "none", mask: "none",
 };
 const DEF_MUSIC: MusicTrack = {
   file: null, volume: 0.5, fadeIn: 0.5, fadeOut: 1, duck: true, loop: true,
