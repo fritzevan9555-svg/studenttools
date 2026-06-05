@@ -985,13 +985,94 @@ const VideoEditor = () => {
 
             {active && (
               <div className="rounded-2xl border bg-card/50 overflow-hidden">
-                <video ref={videoRef} src={active.url} controls className="w-full max-h-[480px] bg-black" />
-                <div className="p-3 text-xs text-muted-foreground flex justify-between">
+                <div className="relative bg-black w-full" style={{ maxHeight: 480 }}>
+                  <div className="relative w-full" style={previewClip}>
+                    <video
+                      ref={videoRef}
+                      src={active.url}
+                      controls
+                      playsInline
+                      className="w-full max-h-[480px] bg-black block"
+                      style={{
+                        filter: previewFilter,
+                        transform: previewTransform,
+                        transformOrigin: "center center",
+                      }}
+                    />
+                    {settings.vignette && (
+                      <div
+                        className="pointer-events-none absolute inset-0"
+                        style={{ boxShadow: "inset 0 0 120px 40px rgba(0,0,0,0.75)" }}
+                      />
+                    )}
+                    {imageOverlayUrl && settings.image && (
+                      <img
+                        src={imageOverlayUrl}
+                        alt=""
+                        className="pointer-events-none absolute"
+                        style={{
+                          left: `${settings.image.x}%`,
+                          top: `${settings.image.y}%`,
+                          width: `${settings.image.width}%`,
+                          transform: "translate(-50%, -50%)",
+                        }}
+                      />
+                    )}
+                    {pipOverlayUrl && settings.pip && (
+                      <video
+                        src={pipOverlayUrl}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className="pointer-events-none absolute"
+                        style={{
+                          left: `${settings.pip.x}%`,
+                          top: `${settings.pip.y}%`,
+                          width: `${settings.pip.width}%`,
+                          opacity: settings.pip.opacity,
+                          transform: "translate(-50%, -50%)",
+                        }}
+                      />
+                    )}
+                    {settings.texts.map((t) => {
+                      const visible = previewTime >= t.start && previewTime <= t.end;
+                      if (!visible) return null;
+                      return (
+                        <div
+                          key={t.id}
+                          className="pointer-events-none absolute"
+                          style={{
+                            left: `${t.x}%`,
+                            top: `${t.y}%`,
+                            transform: "translate(-50%, -50%)",
+                            color: t.color,
+                            fontSize: `${t.fontSize / 2}px`,
+                            fontWeight: 700,
+                            textShadow: t.shadow ? "2px 2px 6px rgba(0,0,0,0.7)" : undefined,
+                            WebkitTextStroke: t.outlineWidth ? `${t.outlineWidth}px ${t.outlineColor}` : undefined,
+                            whiteSpace: "pre",
+                          }}
+                        >
+                          {t.text}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="p-3 text-xs text-muted-foreground flex justify-between items-center gap-2">
                   <span className="truncate pr-2">{active.file.name} · {active.width}×{active.height}</span>
-                  <span>{fmt(active.duration)}</span>
+                  <span className="shrink-0">
+                    <span className="text-primary">{fmt(previewTime)}</span> / {fmt(active.duration)}
+                    <span className="ml-2 opacity-60">trim {fmt(settings.trimStart)}–{fmt(settings.trimEnd)}</span>
+                  </span>
+                </div>
+                <div className="px-3 pb-3 text-[10px] uppercase tracking-wide text-muted-foreground/70">
+                  Live preview · color, blur, crop, rotate, mirror, overlays & text shown in real time
                 </div>
               </div>
             )}
+
 
             {resultUrl && (
               <div className="rounded-2xl border-2 border-primary/30 bg-primary/5 overflow-hidden">
