@@ -534,7 +534,8 @@ const VideoEditor = () => {
       toast.success("Done — preview below");
     } catch (e) {
       console.error(e);
-      toast.error("Processing failed: " + (e as Error).message);
+      const msg = (e as Error)?.message || String(e) || "Unknown error";
+      toast.error("Processing failed: " + msg);
     } finally {
       setBusy(false); setStage("");
     }
