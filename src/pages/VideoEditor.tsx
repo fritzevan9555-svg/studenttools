@@ -112,8 +112,10 @@ const VideoEditor = () => {
       );
       const { outName, mime = "video/mp4" } = await build(ff);
       const data = await ff.readFile(outName);
-      const bytes = new Uint8Array((data as Uint8Array).buffer.slice(0));
-      const blob = new Blob([bytes], { type: mime });
+      const src = data as Uint8Array;
+      const ab = new ArrayBuffer(src.byteLength);
+      new Uint8Array(ab).set(src);
+      const blob = new Blob([ab], { type: mime });
       setResultUrl(URL.createObjectURL(blob));
       toast.success("Done — preview below");
     } catch (e) {
