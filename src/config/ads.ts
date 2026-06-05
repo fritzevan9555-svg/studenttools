@@ -27,7 +27,7 @@ export const DOWNLOAD_AD_DELAY_MS = 800;
  * After creating a Banner 300x250 unit, Adsterra gives you a key like "a1b2c3d4e5f6...".
  */
 export const BANNER_300x250 = {
-  key: "", // ← paste your Adsterra banner key here
+  key: "6f5eb7412736d6c4bb2bb5d4795fa79b", // Adsterra banner 300x250 key
   width: 300,
   height: 250,
   format: "iframe" as const,
