@@ -18,6 +18,16 @@ const Home = () => {
   const [learnMore, setLearnMore] = useState<null | (typeof TOOLS)[number]>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const filteredTools = q
+    ? TOOLS.filter(
+        (t) =>
+          t.title.toLowerCase().includes(q) ||
+          t.description.toLowerCase().includes(q) ||
+          t.long.toLowerCase().includes(q),
+      )
+    : TOOLS;
 
   // Cursor glow follower
   const cursorX = useMotionValue(-200);
@@ -246,11 +256,29 @@ const Home = () => {
             title="Every tool a student needs"
             subtitle="Nine premium, privacy-first utilities — designed to look good and feel fast."
           />
-          <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {TOOLS.map((t, i) => (
+          <div className="mt-10 max-w-xl mx-auto">
+            <div className="relative">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search tools — PDF, image, paraphrase…"
+                aria-label="Search tools"
+                className="w-full glass rounded-full pl-11 pr-4 py-3 text-sm bg-transparent border border-[hsl(var(--accent)/0.2)] focus:outline-none focus:border-[hsl(var(--accent)/0.6)] focus:ring-2 focus:ring-[hsl(var(--accent)/0.25)] transition"
+              />
+            </div>
+          </div>
+          <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredTools.map((t, i) => (
               <ChoiceCard key={t.to} tool={t} index={i} onLearnMore={() => setLearnMore(t)} />
             ))}
           </div>
+          {filteredTools.length === 0 && (
+            <p className="text-center text-sm text-muted-foreground mt-10">
+              No tools match "{query}".
+            </p>
+          )}
         </section>
 
         {/* FEATURES */}
