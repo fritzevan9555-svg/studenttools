@@ -1069,6 +1069,14 @@ const VideoEditor = () => {
                         style={{ boxShadow: "inset 0 0 120px 40px rgba(0,0,0,0.75)" }}
                       />
                     )}
+                    {(settings.pro.temperature !== 0 || settings.pro.tint !== 0) && (
+                      <div className="pointer-events-none absolute inset-0" style={previewColorMix} />
+                    )}
+                    {settings.pro.timecode && (
+                      <div className="pointer-events-none absolute left-5 top-5 rounded bg-background/70 px-2 py-1 font-mono text-xs font-semibold text-foreground shadow-sm">
+                        {fmt(previewTime)}
+                      </div>
+                    )}
                     {imageOverlayUrl && settings.image && (
                       <img
                         src={imageOverlayUrl}
@@ -1133,6 +1141,7 @@ const VideoEditor = () => {
                 </div>
                 <div className="px-3 pb-3 text-[10px] uppercase tracking-wide text-muted-foreground/70">
                   Live preview · color, blur, crop, rotate, mirror, overlays & text shown in real time
+                  {proPreviewNote && <span className="block normal-case tracking-normal text-muted-foreground">{proPreviewNote}</span>}
                 </div>
               </div>
             )}
