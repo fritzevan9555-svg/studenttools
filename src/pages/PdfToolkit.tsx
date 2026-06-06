@@ -20,6 +20,8 @@ import { RotateTool } from "@/components/pdf/tools/RotateTool";
 import { ReorderTool } from "@/components/pdf/tools/ReorderTool";
 import { ExtractTool } from "@/components/pdf/tools/ExtractTool";
 import { NUpTool } from "@/components/pdf/tools/NUpTool";
+import { ImageToPdfTool } from "@/components/pdf/tools/ImageToPdfTool";
+import { Image as ImageIcon } from "lucide-react";
 
 type ToolId =
   | "merge"
@@ -28,7 +30,8 @@ type ToolId =
   | "rotate"
   | "reorder"
   | "extract"
-  | "multiple-pages-per-sheet";
+  | "multiple-pages-per-sheet"
+  | "image-to-pdf";
 
 const TOOLS: { id: ToolId; icon: typeof Layers; title: string; description: string }[] = [
   { id: "merge", icon: Layers, title: "Merge PDFs", description: "Combine multiple PDFs into a single document." },
@@ -42,6 +45,12 @@ const TOOLS: { id: ToolId; icon: typeof Layers; title: string; description: stri
     icon: LayoutPanelTop,
     title: "Multiple Pages Per Sheet",
     description: "Arrange several PDF pages on each output sheet.",
+  },
+  {
+    id: "image-to-pdf",
+    icon: ImageIcon,
+    title: "Image to PDF",
+    description: "Convert JPG, PNG or WebP images into a single PDF.",
   },
 ];
 
@@ -88,6 +97,8 @@ const PdfToolkit = () => {
         return <ExtractTool onBack={back} />;
       case "multiple-pages-per-sheet":
         return <NUpTool onBack={back} />;
+      case "image-to-pdf":
+        return <ImageToPdfTool onBack={back} />;
       default:
         return null;
     }

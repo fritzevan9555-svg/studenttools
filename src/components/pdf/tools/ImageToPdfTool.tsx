@@ -7,7 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PDFToolLayout } from "@/components/pdf/PDFToolLayout";
 import { ProcessingProgress } from "@/components/pdf/ProcessingProgress";
 import { DownloadResultButton } from "@/components/pdf/DownloadResultButton";
-import { cn, formatBytes } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { formatBytes } from "@/lib/pdf-utils";
 import { toast } from "sonner";
 
 interface Props {
