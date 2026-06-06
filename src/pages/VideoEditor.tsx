@@ -650,11 +650,6 @@ const VideoEditor = () => {
       const hasMusic = musicIdx > 0 && settings.music.file;
       const buildLoopedAudio = (srcLabel: string, outLabel: string) => {
         if (videoLooped === "loop") {
-          // concat audio N times
-          const parts = Array(loopCount).fill(0).map((_, i) => `[${srcLabel}${i}]`).join("");
-          let pre = "";
-          for (let i = 0; i < loopCount; i++) pre += `[${srcLabel}]asplit=${loopCount}` /* only once */ + (i === 0 ? "" : "");
-          // simpler: use asetpts + aloop
           return `;[${srcLabel}]aloop=loop=${loopCount - 1}:size=${Math.min(2_000_000, Math.round(dur * 48000))}[${outLabel}]`;
         }
         if (videoLooped === "boomerang") {
