@@ -912,11 +912,11 @@ const VideoEditor = () => {
   // ----- Live Preview (CSS-based, instant feedback) -----------------------
   const imageOverlayUrl = useMemo(
     () => (settings.image ? URL.createObjectURL(settings.image.file) : null),
-    [settings.image?.file],
+    [settings.image],
   );
   const pipOverlayUrl = useMemo(
     () => (settings.pip ? URL.createObjectURL(settings.pip.file) : null),
-    [settings.pip?.file],
+    [settings.pip],
   );
   useEffect(() => () => { if (imageOverlayUrl) URL.revokeObjectURL(imageOverlayUrl); }, [imageOverlayUrl]);
   useEffect(() => () => { if (pipOverlayUrl) URL.revokeObjectURL(pipOverlayUrl); }, [pipOverlayUrl]);
