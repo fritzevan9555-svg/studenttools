@@ -643,12 +643,49 @@ const VideoEditor = () => {
         await ff.writeFile("lut.cube", new TextEncoder().encode(activeLut!.text));
       }
 
+      const ext = exportS.format;
+      const out = `out_${uid()}.${ext}`;
+
+      // ---- Fast-path: stream copy (no re-encode) when the user only trims / mutes ----
+      // Near-instant because libx264 is skipped entirely.
+      const s = settings;
+      const isPassthrough =
+        ext === "mp4" &&
+        !useLut &&
+        !s.cropOn && s.rotate === 0 && !s.pro.stabilize &&
+        s.brightness === 0 && s.contrast === 1 && s.saturation === 1 &&
+        s.pro.gamma === 1 && s.pro.temperature === 0 && s.pro.tint === 0 &&
+        s.pro.vibrance === 1 && s.hue === 0 &&
+        s.fx.curves === "none" && s.fx.mirror === "off" && !s.fx.edges &&
+        s.fx.pixelate === 0 && s.fx.mask === "none" && s.fx.kenBurns === "off" &&
+        s.blur === 0 && s.sharpen === 0 && s.pro.grain === 0 && !s.vignette &&
+        s.pro.motionBlur === 0 && !s.pro.interpolate && !s.pro.timecode &&
+        !s.reverse && s.speed === 1 &&
+        s.texts.length === 0 && s.subs.length === 0 &&
+        !s.image && !s.pip && !s.chromaKey.on && !s.music.file &&
+        exportS.loopMode === "none" && exportS.resolution === "source" &&
+        !s.denoise && s.afx.pitch === 0 && s.afx.reverb === 0 &&
+        s.afx.eqLow === 0 && s.afx.eqMid === 0 && s.afx.eqHigh === 0 &&
+        s.afx.bass === 0 && s.afx.treble === 0 &&
+        !s.afx.compress && !s.afx.limiter && !s.afx.loudnorm &&
+        s.volume === 1 && s.fadeIn === 0 && s.fadeOut === 0;
+
+      if (isPassthrough) {
+        const fastArgs = [
+          "-ss", String(s.trimStart), "-to", String(s.trimEnd), "-i", inName,
+          "-c", "copy",
+          ...(s.mute ? ["-an"] : []),
+          "-movflags", "+faststart",
+          out,
+        ];
+        await ff.exec(fastArgs);
+        return { outName: out, mime: "video/mp4" };
+      }
+
       const vf = buildVfList(settings, exportS);
       if (useLut) vf.splice(1, 0, "lut3d=file=lut.cube"); // after crop/rotate, before color
       const af = buildAfList(settings);
 
-      const ext = exportS.format;
-      const out = `out_${uid()}.${ext}`;
       const args: string[] = [];
       const dur = (settings.trimEnd - settings.trimStart) / settings.speed;
       args.push("-ss", String(settings.trimStart), "-to", String(settings.trimEnd), "-i", inName);
@@ -779,10 +816,17 @@ const VideoEditor = () => {
       }
 
       if (ext === "mp4") {
-        args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", String(exportS.crf));
+        args.push(
+          "-c:v", "libx264",
+          "-preset", "ultrafast",
+          "-tune", "zerolatency",
+          "-threads", "0",
+          "-crf", String(exportS.crf),
+          "-movflags", "+faststart",
+        );
         if (!(settings.mute && !hasMusic)) args.push("-c:a", "aac");
       } else {
-        args.push("-c:v", "libvpx", "-b:v", "1M", "-crf", String(exportS.crf));
+        args.push("-c:v", "libvpx", "-threads", "0", "-b:v", "1M", "-crf", String(exportS.crf));
         if (!(settings.mute && !hasMusic)) args.push("-c:a", "libvorbis");
       }
       args.push(out);
