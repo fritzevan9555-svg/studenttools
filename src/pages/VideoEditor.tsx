@@ -598,9 +598,12 @@ const VideoEditor = () => {
           pushProgress(0.18 + Math.min(0.78, Math.max(safeRatio, timeRatio) * 0.78));
         },
       );
+      ffRef.current = ff;
+      if (cancelRef.current) throw new Error("__canceled__");
       setStage(`${label} — preparing files`);
       pushProgress(0.14);
       const { outName, mime = "video/mp4", downloadName } = await build(ff);
+      if (cancelRef.current) throw new Error("__canceled__");
       setStage(`${label} — packaging`);
       pushProgress(0.96);
       const data = await ff.readFile(outName);
@@ -613,12 +616,17 @@ const VideoEditor = () => {
       setProgress(1);
       toast.success("Done — preview below");
     } catch (e) {
-      console.error(e);
-      const msg = (e as Error)?.message || String(e) || "Unknown error";
-      toast.error("Processing failed: " + msg);
+      if (cancelRef.current || (e as Error)?.message === "__canceled__") {
+        // Canceled by user — already toasted in cancelExport
+      } else {
+        console.error(e);
+        const msg = (e as Error)?.message || String(e) || "Unknown error";
+        toast.error("Processing failed: " + msg);
+      }
     } finally {
       window.clearInterval(fallbackTimer);
-      setBusy(false); setStage("");
+      ffRef.current = null;
+      setBusy(false); setStage(""); setProgress(0);
     }
   };
 
