@@ -547,10 +547,46 @@ const VideoEditor = () => {
     build: (ff: Awaited<ReturnType<typeof getFFmpeg>>) => Promise<{ outName: string; mime?: string; downloadName?: string }>,
   ) => {
     if (!clips.length) { toast.error("Upload a video first"); return; }
-    setBusy(true); setProgress(0); setStage(label); setResultUrl(null);
+    setBusy(true); setProgress(0.02); setStage(`${label} — loading engine`); setResultUrl(null);
+    const expectedSeconds = Math.max(
+      0.1,
+      label === "Merging clips"
+        ? clips.reduce((sum, clip) => sum + clip.duration, 0)
+        : (settings.trimEnd - settings.trimStart) / Math.max(settings.speed, 0.1),
+    );
+    let bestProgress = 0.02;
+    let renderingStarted = false;
+    const pushProgress = (next: number) => {
+      bestProgress = Math.max(bestProgress, Math.max(0.02, Math.min(0.98, next)));
+      setProgress(bestProgress);
+    };
+    const fallbackTimer = window.setInterval(() => {
+      if (renderingStarted) pushProgress(Math.min(0.9, bestProgress + 0.002));
+      else pushProgress(Math.min(0.16, bestProgress + 0.006));
+    }, 700);
     try {
-      const ff = await getFFmpeg(() => {}, (p) => setProgress(Math.max(0, Math.min(1, p))));
+      const ff = await getFFmpeg(
+        (message) => {
+          const seconds = parseFfmpegTime(message);
+          if (seconds === null) return;
+          renderingStarted = true;
+          setStage(`${label} — rendering frames`);
+          pushProgress(0.18 + Math.min(0.76, (seconds / expectedSeconds) * 0.76));
+        },
+        (ratio, time) => {
+          renderingStarted = true;
+          setStage(`${label} — rendering frames`);
+          const seconds = typeof time === "number" ? (time > 10_000 ? time / 1_000_000 : time) : 0;
+          const timeRatio = seconds > 0 ? seconds / expectedSeconds : 0;
+          const safeRatio = Number.isFinite(ratio) && ratio > 0 ? ratio : 0;
+          pushProgress(0.18 + Math.min(0.78, Math.max(safeRatio, timeRatio) * 0.78));
+        },
+      );
+      setStage(`${label} — preparing files`);
+      pushProgress(0.14);
       const { outName, mime = "video/mp4", downloadName } = await build(ff);
+      setStage(`${label} — packaging`);
+      pushProgress(0.96);
       const data = await ff.readFile(outName);
       const src = data as Uint8Array;
       const ab = new ArrayBuffer(src.byteLength);
@@ -558,12 +594,14 @@ const VideoEditor = () => {
       const blob = new Blob([ab], { type: mime });
       setResultUrl(URL.createObjectURL(blob));
       setResultName(downloadName ?? outName);
+      setProgress(1);
       toast.success("Done — preview below");
     } catch (e) {
       console.error(e);
       const msg = (e as Error)?.message || String(e) || "Unknown error";
       toast.error("Processing failed: " + msg);
     } finally {
+      window.clearInterval(fallbackTimer);
       setBusy(false); setStage("");
     }
   };
