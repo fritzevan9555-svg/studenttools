@@ -4,7 +4,7 @@ import { toBlobURL } from "@ffmpeg/util";
 let ffmpegInstance: FFmpeg | null = null;
 let loadPromise: Promise<FFmpeg> | null = null;
 let logHandler: (e: { message: string }) => void = () => {};
-let progressHandler: (e: { progress: number }) => void = () => {};
+let progressHandler: (e: { progress: number; time?: number }) => void = () => {};
 
 // Try multiple CDNs — unpkg sometimes serves a partial body that fails to import in the worker.
 const CORE_BASES = [
@@ -25,7 +25,7 @@ const loadFrom = async (
 
 export const getFFmpeg = (
   onLog?: (msg: string) => void,
-  onProgress?: (ratio: number) => void,
+  onProgress?: (ratio: number, time?: number) => void,
 ): Promise<FFmpeg> => {
   const attach = (ff: FFmpeg) => {
     // Remove any previously attached listeners so progress/log routes to the
@@ -33,8 +33,8 @@ export const getFFmpeg = (
     ff.off("log", logHandler);
     ff.off("progress", progressHandler);
     logHandler = ({ message }: { message: string }) => onLog?.(message);
-    progressHandler = ({ progress }: { progress: number }) =>
-      onProgress?.(progress);
+    progressHandler = ({ progress, time }: { progress: number; time?: number }) =>
+      onProgress?.(progress, time);
     if (onLog) ff.on("log", logHandler);
     if (onProgress) ff.on("progress", progressHandler);
   };
