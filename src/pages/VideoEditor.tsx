@@ -15,7 +15,6 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Progress } from "@/components/ui/progress";
 import { ExportProgress } from "@/components/ExportProgress";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -179,6 +178,12 @@ const fmt = (s: number) => {
   if (!isFinite(s)) return "00:00";
   const m = Math.floor(s / 60), r = s - m * 60;
   return `${m.toString().padStart(2, "0")}:${r.toFixed(1).padStart(4, "0")}`;
+};
+
+const parseFfmpegTime = (message: string) => {
+  const match = message.match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  if (!match) return null;
+  return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
 };
 
 const probe = (file: File) =>
