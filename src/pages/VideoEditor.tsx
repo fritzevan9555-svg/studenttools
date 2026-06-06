@@ -200,10 +200,12 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
   const sat = (s.saturation * Math.max(0.1, s.pro.vibrance)).toFixed(2);
   vf.push(`eq=brightness=${s.brightness.toFixed(2)}:contrast=${s.contrast.toFixed(2)}:saturation=${sat}:gamma=${s.pro.gamma.toFixed(2)}`);
   if (s.pro.temperature !== 0 || s.pro.tint !== 0) {
-    const rs = (s.pro.temperature / 200).toFixed(3);   // warm → +red
-    const bs = (-s.pro.temperature / 200).toFixed(3);  // warm → -blue
-    const gs = (s.pro.tint / 200).toFixed(3);          // +tint → +green
-    vf.push(`colorbalance=rs=${rs}:gs=${gs}:bs=${bs}`);
+    const temp = s.pro.temperature / 100;
+    const tint = s.pro.tint / 100;
+    const rr = Math.max(0.5, Math.min(1.5, 1 + temp * 0.22 + Math.max(0, tint) * 0.08)).toFixed(3);
+    const gg = Math.max(0.5, Math.min(1.5, 1 - Math.max(0, tint) * 0.16 + Math.max(0, -tint) * 0.16)).toFixed(3);
+    const bb = Math.max(0.5, Math.min(1.5, 1 - temp * 0.22 + Math.max(0, tint) * 0.08)).toFixed(3);
+    vf.push(`colorchannelmixer=rr=${rr}:gg=${gg}:bb=${bb}`);
   }
   if (s.hue !== 0) vf.push(`hue=h=${s.hue}`);
 
