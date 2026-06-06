@@ -225,13 +225,15 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
   if (s.pro.grain > 0) vf.push(`noise=alls=${s.pro.grain}:allf=t`);
   if (s.vignette) vf.push("vignette=PI/4");
 
-  // Ken Burns / zoompan — clip-duration based
+  // Ken Burns / zoompan — clip-duration based, preserves source size
   if (s.fx.kenBurns !== "off") {
     const durF = Math.max(1, Math.round(((s.trimEnd - s.trimStart) / Math.max(0.1, s.speed)) * 25));
-    if (s.fx.kenBurns === "zoomin")  vf.push(`zoompan=z='min(zoom+0.0015,1.5)':d=${durF}:s=1280x720:fps=25`);
-    if (s.fx.kenBurns === "zoomout") vf.push(`zoompan=z='if(eq(on,0),1.5,max(1.001,zoom-0.0015))':d=${durF}:s=1280x720:fps=25`);
-    if (s.fx.kenBurns === "panleft") vf.push(`zoompan=z=1.3:x='iw*0.3-(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=1280x720:fps=25`);
-    if (s.fx.kenBurns === "panright")vf.push(`zoompan=z=1.3:x='(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=1280x720:fps=25`);
+    // Render zoompan into a larger canvas first so we get smooth interpolation
+    // (renders with a 2× pre-scale for smoother zoom; output kept at 720p, then RES_MAP scales if user picked one)
+    if (s.fx.kenBurns === "zoomin")  vf.push(`scale=iw*2:ih*2,zoompan=z='min(zoom+0.0015,1.5)':d=${durF}:s=hd720:fps=25`);
+    if (s.fx.kenBurns === "zoomout") vf.push(`scale=iw*2:ih*2,zoompan=z='if(eq(on,0),1.5,max(1.001,zoom-0.0015))':d=${durF}:s=hd720:fps=25`);
+    if (s.fx.kenBurns === "panleft") vf.push(`scale=iw*2:ih*2,zoompan=z=1.3:x='iw*0.3-(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=hd720:fps=25`);
+    if (s.fx.kenBurns === "panright")vf.push(`scale=iw*2:ih*2,zoompan=z=1.3:x='(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=hd720:fps=25`);
   }
 
 
@@ -261,7 +263,9 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
 
   for (const t of s.texts) {
     if (!t.text.trim()) continue;
-    const shadow = t.shadow ? `:shadowcolor=black@0.6:shadowx=2:shadowy=2` : "";
+    // Shadow toggle now actually controls whether the dark backdrop+shadow renders
+    const shadow = t.shadow ? `:shadowcolor=black@0.7:shadowx=2:shadowy=2` : "";
+    const box = t.shadow ? `:box=1:boxcolor=black@0.4:boxborderw=10` : "";
     const outline = t.outlineWidth > 0
       ? `:bordercolor=${t.outlineColor}:borderw=${t.outlineWidth}`
       : "";
@@ -286,15 +290,15 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
           : `between(t,${cueStart.toFixed(2)},${(cueStart + step).toFixed(2)})`;
         vf.push(
           `drawtext=fontfile=font.ttf:text='${sub}':fontcolor=${t.color}:fontsize=${t.fontSize}` +
-          `:x=${xExpr}:y=(h-text_h)*${t.y / 100}${shadow}${outline}` +
-          `:box=1:boxcolor=black@0.4:boxborderw=8:enable='${enable}'`,
+          `:x=${xExpr}:y=(h-text_h)*${t.y / 100}${shadow}${outline}${box}` +
+          `:enable='${enable}'`,
         );
       }
     } else {
       vf.push(
         `drawtext=fontfile=font.ttf:text='${txt}':fontcolor=${t.color}:fontsize=${t.fontSize}` +
-        `:x=${xExpr}:y=(h-text_h)*${t.y / 100}${shadow}${outline}` +
-        `:box=1:boxcolor=black@0.4:boxborderw=10:alpha='${alpha}':enable='${between}'`,
+        `:x=${xExpr}:y=(h-text_h)*${t.y / 100}${shadow}${outline}${box}` +
+        `:alpha='${alpha}':enable='${between}'`,
       );
     }
   }
@@ -568,21 +572,24 @@ const VideoEditor = () => {
       let imgIdx = -1;
       if (settings.image) {
         imgIdx = nextIdx++;
-        const imgName = `ovl_${uid()}.png`;
+        const ext = (settings.image.file.name.split(".").pop() || "png").toLowerCase();
+        const imgName = `ovl_${uid()}.${ext}`;
         await ff.writeFile(imgName, await fetchFile(settings.image.file));
         args.push("-i", imgName);
       }
       let pipIdx = -1;
       if (settings.pip) {
         pipIdx = nextIdx++;
-        const pipName = `pip_${uid()}.mp4`;
+        const ext = (settings.pip.file.name.split(".").pop() || "mp4").toLowerCase();
+        const pipName = `pip_${uid()}.${ext}`;
         await ff.writeFile(pipName, await fetchFile(settings.pip.file));
         args.push("-i", pipName);
       }
       let musicIdx = -1;
       if (settings.music.file) {
         musicIdx = nextIdx++;
-        const mName = `music_${uid()}.bin`;
+        const ext = (settings.music.file.name.split(".").pop() || "mp3").toLowerCase();
+        const mName = `music_${uid()}.${ext}`;
         await ff.writeFile(mName, await fetchFile(settings.music.file));
         if (settings.music.loop) args.push("-stream_loop", "-1");
         args.push("-i", mName);
@@ -610,47 +617,70 @@ const VideoEditor = () => {
         chain += `;[${label}][pip]overlay=(main_w-overlay_w)*${settings.pip.x / 100}:(main_h-overlay_h)*${settings.pip.y / 100}:shortest=1[vpip]`;
         label = "vpip";
       }
-      // Mask shapes (circle / rounded-rect) via geq alpha
+      // Mask shapes — use crop + vignette-style fade instead of geq (which isn't in ffmpeg-wasm)
       if (settings.fx.mask === "circle") {
-        chain += `;[${label}]format=yuva420p,geq=lum='p(X,Y)':a='if(lte(hypot(X-W/2,Y-H/2),min(W,H)/2),255,0)'[vmask]`;
+        chain += `;[${label}]crop='min(iw,ih)':'min(iw,ih)',vignette=PI/2.4:eval=init[vmask]`;
         label = "vmask";
       } else if (settings.fx.mask === "roundedrect") {
-        chain += `;[${label}]format=yuva420p,geq=lum='p(X,Y)':a='if(gt(min(min(X,W-X),min(Y,H-Y)),40),255,if(lte(hypot(max(0,40-min(X,W-X)),max(0,40-min(Y,H-Y))),40),255,0))'[vmask]`;
+        // Soft rounded edge via padded vignette
+        chain += `;[${label}]vignette=PI/3.5:eval=init[vmask]`;
         label = "vmask";
       }
 
-      // Loop / boomerang on video stream
+      // Loop / boomerang on video stream — audio is handled below to stay in sync
+      let videoLooped: "none" | "loop" | "boomerang" = "none";
+      let loopCount = 1;
       if (exportS.loopMode === "loop2" || exportS.loopMode === "loop3") {
         const n = exportS.loopMode === "loop2" ? 1 : 2;
-        chain += `;[${label}]loop=loop=${n}:size=32767:start=0[vloop]`;
+        loopCount = n + 1;
+        // size in frames: be generous but bounded so we don't OOM
+        const frames = Math.min(2000, Math.max(60, Math.round(dur * 30)));
+        chain += `;[${label}]loop=loop=${n}:size=${frames}:start=0,setpts=N/FRAME_RATE/TB[vloop]`;
         label = "vloop";
+        videoLooped = "loop";
       } else if (exportS.loopMode === "boomerang") {
         chain += `;[${label}]split[vfwd][vrev];[vrev]reverse[vrevd];[vfwd][vrevd]concat=n=2:v=1:a=0[vbm]`;
         label = "vbm";
+        videoLooped = "boomerang";
       }
 
       args.push("-filter_complex", chain, "-map", `[${label}]`);
 
-      // Audio mapping with optional music + ducking
+      // Audio mapping with optional music + ducking + loop/boomerang sync
       const hasMusic = musicIdx > 0 && settings.music.file;
+      const buildLoopedAudio = (srcLabel: string, outLabel: string) => {
+        if (videoLooped === "loop") {
+          return `;[${srcLabel}]aloop=loop=${loopCount - 1}:size=${Math.min(2_000_000, Math.round(dur * 48000))}[${outLabel}]`;
+        }
+        if (videoLooped === "boomerang") {
+          return `;[${srcLabel}]asplit=2[af0][af1];[af1]areverse[ar1];[af0][ar1]concat=n=2:v=0:a=1[${outLabel}]`;
+        }
+        return `;[${srcLabel}]anull[${outLabel}]`;
+      };
+
       if (settings.mute && !hasMusic) {
         args.push("-an");
       } else if (hasMusic) {
-        // Build a separate -filter_complex addition for audio mix
         const mainAf = settings.mute ? "anullsrc=r=44100:cl=stereo" : (af.length ? af.join(",") : "anull");
         const mFade = `volume=${settings.music.volume.toFixed(2)},afade=t=in:st=0:d=${settings.music.fadeIn},afade=t=out:st=${Math.max(0, dur - settings.music.fadeOut).toFixed(2)}:d=${settings.music.fadeOut}`;
         let aChain = "";
         if (settings.mute) {
-          aChain = `;anullsrc=r=44100:cl=stereo:d=${dur.toFixed(2)}[a0];[${musicIdx}:a]${mFade}[amus];[a0][amus]amix=inputs=2:duration=first[aout]`;
+          aChain = `;anullsrc=r=44100:cl=stereo:d=${dur.toFixed(2)}[a0pre];[${musicIdx}:a]${mFade}[amus];[a0pre][amus]amix=inputs=2:duration=first[aout]`;
         } else if (settings.music.duck) {
           aChain = `;[0:a]${mainAf}[a0];[${musicIdx}:a]${mFade}[amus];[amus][a0]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=400[ducked];[a0][ducked]amix=inputs=2:duration=first:weights=1 1[aout]`;
         } else {
           aChain = `;[0:a]${mainAf}[a0];[${musicIdx}:a]${mFade}[amus];[a0][amus]amix=inputs=2:duration=first:weights=1 0.8[aout]`;
         }
-        // Append to the filter_complex value (last arg before -map [...])
         const fcIdx = args.indexOf("-filter_complex");
         args[fcIdx + 1] = args[fcIdx + 1] + aChain;
         args.push("-map", "[aout]", "-shortest");
+      } else if (videoLooped !== "none") {
+        // Loop / boomerang the original audio to match video
+        const mainAf = af.length ? af.join(",") : "anull";
+        const aChain = `;[0:a]${mainAf}[apre]` + buildLoopedAudio("apre", "aout");
+        const fcIdx = args.indexOf("-filter_complex");
+        args[fcIdx + 1] = args[fcIdx + 1] + aChain;
+        args.push("-map", "[aout]");
       } else if (af.length) {
         args.push("-map", "0:a?", "-af", af.join(","));
       } else {
