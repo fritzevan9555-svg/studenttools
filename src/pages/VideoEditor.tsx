@@ -81,11 +81,11 @@ type MusicTrack = {
   loop: boolean;
 };
 
-type Rotation = Settings extends { rotate: infer R } ? R : never;
+type Rotation = 0 | 90 | 180 | 270;
 
 type Settings = {
   trimStart: number; trimEnd: number;
-  speed: number; rotate: 0 | 90 | 180 | 270; mute: boolean;
+  speed: number; rotate: Rotation; mute: boolean;
   cropOn: boolean; crop: { x: number; y: number; w: number; h: number };
   brightness: number; contrast: number; saturation: number;
   blur: number; sharpen: number; vignette: boolean;
