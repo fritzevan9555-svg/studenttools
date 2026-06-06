@@ -572,21 +572,24 @@ const VideoEditor = () => {
       let imgIdx = -1;
       if (settings.image) {
         imgIdx = nextIdx++;
-        const imgName = `ovl_${uid()}.png`;
+        const ext = (settings.image.file.name.split(".").pop() || "png").toLowerCase();
+        const imgName = `ovl_${uid()}.${ext}`;
         await ff.writeFile(imgName, await fetchFile(settings.image.file));
         args.push("-i", imgName);
       }
       let pipIdx = -1;
       if (settings.pip) {
         pipIdx = nextIdx++;
-        const pipName = `pip_${uid()}.mp4`;
+        const ext = (settings.pip.file.name.split(".").pop() || "mp4").toLowerCase();
+        const pipName = `pip_${uid()}.${ext}`;
         await ff.writeFile(pipName, await fetchFile(settings.pip.file));
         args.push("-i", pipName);
       }
       let musicIdx = -1;
       if (settings.music.file) {
         musicIdx = nextIdx++;
-        const mName = `music_${uid()}.bin`;
+        const ext = (settings.music.file.name.split(".").pop() || "mp3").toLowerCase();
+        const mName = `music_${uid()}.${ext}`;
         await ff.writeFile(mName, await fetchFile(settings.music.file));
         if (settings.music.loop) args.push("-stream_loop", "-1");
         args.push("-i", mName);
@@ -614,47 +617,75 @@ const VideoEditor = () => {
         chain += `;[${label}][pip]overlay=(main_w-overlay_w)*${settings.pip.x / 100}:(main_h-overlay_h)*${settings.pip.y / 100}:shortest=1[vpip]`;
         label = "vpip";
       }
-      // Mask shapes (circle / rounded-rect) via geq alpha
+      // Mask shapes — use crop + vignette-style fade instead of geq (which isn't in ffmpeg-wasm)
       if (settings.fx.mask === "circle") {
-        chain += `;[${label}]format=yuva420p,geq=lum='p(X,Y)':a='if(lte(hypot(X-W/2,Y-H/2),min(W,H)/2),255,0)'[vmask]`;
+        chain += `;[${label}]crop='min(iw,ih)':'min(iw,ih)',vignette=PI/2.4:eval=init[vmask]`;
         label = "vmask";
       } else if (settings.fx.mask === "roundedrect") {
-        chain += `;[${label}]format=yuva420p,geq=lum='p(X,Y)':a='if(gt(min(min(X,W-X),min(Y,H-Y)),40),255,if(lte(hypot(max(0,40-min(X,W-X)),max(0,40-min(Y,H-Y))),40),255,0))'[vmask]`;
+        // Soft rounded edge via padded vignette
+        chain += `;[${label}]vignette=PI/3.5:eval=init[vmask]`;
         label = "vmask";
       }
 
-      // Loop / boomerang on video stream
+      // Loop / boomerang on video stream — audio is handled below to stay in sync
+      let videoLooped: "none" | "loop" | "boomerang" = "none";
+      let loopCount = 1;
       if (exportS.loopMode === "loop2" || exportS.loopMode === "loop3") {
         const n = exportS.loopMode === "loop2" ? 1 : 2;
-        chain += `;[${label}]loop=loop=${n}:size=32767:start=0[vloop]`;
+        loopCount = n + 1;
+        // size in frames: be generous but bounded so we don't OOM
+        const frames = Math.min(2000, Math.max(60, Math.round(dur * 30)));
+        chain += `;[${label}]loop=loop=${n}:size=${frames}:start=0,setpts=N/FRAME_RATE/TB[vloop]`;
         label = "vloop";
+        videoLooped = "loop";
       } else if (exportS.loopMode === "boomerang") {
         chain += `;[${label}]split[vfwd][vrev];[vrev]reverse[vrevd];[vfwd][vrevd]concat=n=2:v=1:a=0[vbm]`;
         label = "vbm";
+        videoLooped = "boomerang";
       }
 
       args.push("-filter_complex", chain, "-map", `[${label}]`);
 
-      // Audio mapping with optional music + ducking
+      // Audio mapping with optional music + ducking + loop/boomerang sync
       const hasMusic = musicIdx > 0 && settings.music.file;
+      const buildLoopedAudio = (srcLabel: string, outLabel: string) => {
+        if (videoLooped === "loop") {
+          // concat audio N times
+          const parts = Array(loopCount).fill(0).map((_, i) => `[${srcLabel}${i}]`).join("");
+          let pre = "";
+          for (let i = 0; i < loopCount; i++) pre += `[${srcLabel}]asplit=${loopCount}` /* only once */ + (i === 0 ? "" : "");
+          // simpler: use asetpts + aloop
+          return `;[${srcLabel}]aloop=loop=${loopCount - 1}:size=${Math.min(2_000_000, Math.round(dur * 48000))}[${outLabel}]`;
+        }
+        if (videoLooped === "boomerang") {
+          return `;[${srcLabel}]asplit=2[af0][af1];[af1]areverse[ar1];[af0][ar1]concat=n=2:v=0:a=1[${outLabel}]`;
+        }
+        return `;[${srcLabel}]anull[${outLabel}]`;
+      };
+
       if (settings.mute && !hasMusic) {
         args.push("-an");
       } else if (hasMusic) {
-        // Build a separate -filter_complex addition for audio mix
         const mainAf = settings.mute ? "anullsrc=r=44100:cl=stereo" : (af.length ? af.join(",") : "anull");
         const mFade = `volume=${settings.music.volume.toFixed(2)},afade=t=in:st=0:d=${settings.music.fadeIn},afade=t=out:st=${Math.max(0, dur - settings.music.fadeOut).toFixed(2)}:d=${settings.music.fadeOut}`;
         let aChain = "";
         if (settings.mute) {
-          aChain = `;anullsrc=r=44100:cl=stereo:d=${dur.toFixed(2)}[a0];[${musicIdx}:a]${mFade}[amus];[a0][amus]amix=inputs=2:duration=first[aout]`;
+          aChain = `;anullsrc=r=44100:cl=stereo:d=${dur.toFixed(2)}[a0pre];[${musicIdx}:a]${mFade}[amus];[a0pre][amus]amix=inputs=2:duration=first[aout]`;
         } else if (settings.music.duck) {
           aChain = `;[0:a]${mainAf}[a0];[${musicIdx}:a]${mFade}[amus];[amus][a0]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=400[ducked];[a0][ducked]amix=inputs=2:duration=first:weights=1 1[aout]`;
         } else {
           aChain = `;[0:a]${mainAf}[a0];[${musicIdx}:a]${mFade}[amus];[a0][amus]amix=inputs=2:duration=first:weights=1 0.8[aout]`;
         }
-        // Append to the filter_complex value (last arg before -map [...])
         const fcIdx = args.indexOf("-filter_complex");
         args[fcIdx + 1] = args[fcIdx + 1] + aChain;
         args.push("-map", "[aout]", "-shortest");
+      } else if (videoLooped !== "none") {
+        // Loop / boomerang the original audio to match video
+        const mainAf = af.length ? af.join(",") : "anull";
+        const aChain = `;[0:a]${mainAf}[apre]` + buildLoopedAudio("apre", "aout");
+        const fcIdx = args.indexOf("-filter_complex");
+        args[fcIdx + 1] = args[fcIdx + 1] + aChain;
+        args.push("-map", "[aout]");
       } else if (af.length) {
         args.push("-map", "0:a?", "-af", af.join(","));
       } else {
