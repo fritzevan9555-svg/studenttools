@@ -911,12 +911,38 @@ const VideoEditor = () => {
     parts.push(`brightness(${(1 + settings.brightness).toFixed(2)})`);
     parts.push(`contrast(${settings.contrast.toFixed(2)})`);
     parts.push(`saturate(${(settings.saturation * Math.max(0.1, settings.pro.vibrance)).toFixed(2)})`);
+    if (settings.pro.gamma !== 1) parts.push(`brightness(${(1 + (1 - settings.pro.gamma) * 0.22).toFixed(2)})`);
     if (settings.hue) parts.push(`hue-rotate(${settings.hue}deg)`);
     if (settings.blur > 0) parts.push(`blur(${settings.blur}px)`);
     if (settings.fx.curves === "negative" || settings.fx.curves === "color_negative") parts.push("invert(1)");
     if (settings.fx.edges) parts.push("grayscale(1) contrast(2)");
     return parts.join(" ");
-  }, [settings.brightness, settings.contrast, settings.saturation, settings.pro.vibrance, settings.hue, settings.blur, settings.fx.curves, settings.fx.edges]);
+  }, [settings.brightness, settings.contrast, settings.saturation, settings.pro.vibrance, settings.pro.gamma, settings.hue, settings.blur, settings.fx.curves, settings.fx.edges]);
+
+  const previewColorMix = useMemo<React.CSSProperties>(() => {
+    const temp = settings.pro.temperature / 100;
+    const tint = settings.pro.tint / 100;
+    const red = Math.max(0, Math.min(255, 255 * (1 + temp * 0.18 + Math.max(0, tint) * 0.07)));
+    const green = Math.max(0, Math.min(255, 255 * (1 - Math.max(0, tint) * 0.18 + Math.max(0, -tint) * 0.18)));
+    const blue = Math.max(0, Math.min(255, 255 * (1 - temp * 0.18 + Math.max(0, tint) * 0.07)));
+    const active = settings.pro.temperature !== 0 || settings.pro.tint !== 0;
+    return {
+      backgroundColor: `rgb(${Math.round(red)} ${Math.round(green)} ${Math.round(blue)} / ${active ? 0.18 : 0})`,
+      mixBlendMode: settings.pro.temperature > 0 ? "soft-light" : "color",
+    };
+  }, [settings.pro.temperature, settings.pro.tint]);
+
+  const proPreviewNote = useMemo(() => {
+    const notes: string[] = [];
+    if (settings.pro.stabilize) notes.push("stabilize applies on export");
+    if (settings.pro.interpolate && settings.speed >= 1) notes.push("smooth slow‑mo needs Speed below 1×");
+    if (settings.pro.motionBlur > 0) notes.push("motion blur applies on export");
+    if (settings.pro.grain > 0) notes.push("grain applies on export");
+    if (settings.afx.reverb || settings.afx.pitch || settings.afx.loudnorm || settings.afx.compress || settings.afx.limiter || settings.afx.eqLow || settings.afx.eqMid || settings.afx.eqHigh || settings.afx.bass || settings.afx.treble) {
+      notes.push("Pro audio changes apply on export");
+    }
+    return notes.join(" · ");
+  }, [settings.pro.stabilize, settings.pro.interpolate, settings.speed, settings.pro.motionBlur, settings.pro.grain, settings.afx]);
 
   const previewTransform = useMemo(() => {
     const t: string[] = [];
