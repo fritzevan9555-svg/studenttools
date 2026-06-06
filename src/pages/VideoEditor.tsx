@@ -562,6 +562,7 @@ const VideoEditor = () => {
     build: (ff: Awaited<ReturnType<typeof getFFmpeg>>) => Promise<{ outName: string; mime?: string; downloadName?: string }>,
   ) => {
     if (!clips.length) { toast.error("Upload a video first"); return; }
+    cancelRef.current = false;
     setBusy(true); setProgress(0.02); setStage(`${label} — loading engine`); setResultUrl(null);
     const expectedSeconds = Math.max(
       0.1,
