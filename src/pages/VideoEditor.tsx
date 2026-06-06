@@ -1571,7 +1571,11 @@ const VideoEditor = () => {
                   <Button size="sm" variant={settings.pro.stabilize ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, stabilize: !settings.pro.stabilize } })}>
                     Stabilize {settings.pro.stabilize ? "on" : "off"}
                   </Button>
-                  <Button size="sm" variant={settings.pro.interpolate ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, interpolate: !settings.pro.interpolate } })}>
+                  <Button size="sm" variant={settings.pro.interpolate ? "default" : "outline"} onClick={() => update((s) => ({
+                    ...s,
+                    speed: !s.pro.interpolate && s.speed >= 1 ? 0.5 : s.speed,
+                    pro: { ...s.pro, interpolate: !s.pro.interpolate },
+                  }))}>
                     Smooth slow-mo {settings.pro.interpolate ? "on" : "off"}
                   </Button>
                   <Button size="sm" variant={settings.pro.timecode ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, timecode: !settings.pro.timecode } })}>
