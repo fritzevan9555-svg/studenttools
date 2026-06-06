@@ -7,7 +7,7 @@ import {
   Wand2, PictureInPicture2, AudioWaveform, Repeat, FlipHorizontal,
 } from "lucide-react";
 import { fetchFile } from "@ffmpeg/util";
-import { getFFmpeg } from "@/lib/ffmpeg-loader";
+import { getFFmpeg, resetFFmpeg } from "@/lib/ffmpeg-loader";
 import { ensureFont } from "@/lib/ffmpeg-font";
 import { parseSrt, escDraw, type SrtCue } from "@/lib/subtitles";
 import { Button } from "@/components/ui/button";
