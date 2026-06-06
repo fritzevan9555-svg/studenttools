@@ -1262,11 +1262,8 @@ const VideoEditor = () => {
         </section>
 
         {busy && (
-          <div className="mt-6 rounded-2xl border bg-card/70 p-4">
-            <div className="flex items-center gap-2 text-sm mb-2">
-              <Loader2 className="w-4 h-4 animate-spin text-primary" /> {stage}…
-            </div>
-            <Progress value={progress * 100} />
+          <div className="mt-6 animate-fade-in">
+            <ExportProgress progress={progress} stage={stage} />
           </div>
         )}
 
