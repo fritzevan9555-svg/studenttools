@@ -1644,11 +1644,9 @@ const VideoEditor = () => {
                       <Select value={settings.fx.kenBurns} onValueChange={(v: CreativeFx["kenBurns"]) => update({ fx: { ...settings.fx, kenBurns: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="off">Off</SelectItem>
-                          <SelectItem value="zoomin">Zoom in</SelectItem>
-                          <SelectItem value="zoomout">Zoom out</SelectItem>
-                          <SelectItem value="panleft">Pan left</SelectItem>
-                          <SelectItem value="panright">Pan right</SelectItem>
+                          {KEN_BURNS_OPTIONS.map((value) => (
+                            <SelectItem key={value} value={value}>{value === "off" ? "Off" : value.replace("zoom", "Zoom ").replace("pan", "Pan ")}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
@@ -1657,10 +1655,9 @@ const VideoEditor = () => {
                       <Select value={settings.fx.mirror} onValueChange={(v: CreativeFx["mirror"]) => update({ fx: { ...settings.fx, mirror: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="off">Off</SelectItem>
-                          <SelectItem value="h">Horizontal</SelectItem>
-                          <SelectItem value="v">Vertical</SelectItem>
-                          <SelectItem value="both">Both (180°)</SelectItem>
+                          {MIRROR_OPTIONS.map((value) => (
+                            <SelectItem key={value} value={value}>{value === "off" ? "Off" : value === "h" ? "Horizontal" : value === "v" ? "Vertical" : "Both (180°)"}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
@@ -1669,13 +1666,9 @@ const VideoEditor = () => {
                       <Select value={settings.fx.curves} onValueChange={(v: CreativeFx["curves"]) => update({ fx: { ...settings.fx, curves: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="none">None</SelectItem>
-                          <SelectItem value="lighter">Lighter</SelectItem>
-                          <SelectItem value="darker">Darker</SelectItem>
-                          <SelectItem value="increase_contrast">More contrast</SelectItem>
-                          <SelectItem value="vintage">Vintage</SelectItem>
-                          <SelectItem value="negative">Negative</SelectItem>
-                          <SelectItem value="color_negative">Color negative</SelectItem>
+                          {CURVES_OPTIONS.map((value) => (
+                            <SelectItem key={value} value={value}>{value === "none" ? "None" : value === "increase_contrast" ? "More contrast" : value.replace("_", " ").replace(/^./, (c) => c.toUpperCase())}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
@@ -1684,9 +1677,9 @@ const VideoEditor = () => {
                       <Select value={settings.fx.mask} onValueChange={(v: CreativeFx["mask"]) => update({ fx: { ...settings.fx, mask: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="none">None</SelectItem>
-                          <SelectItem value="circle">Circle</SelectItem>
-                          <SelectItem value="roundedrect">Rounded rectangle</SelectItem>
+                          {MASK_OPTIONS.map((value) => (
+                            <SelectItem key={value} value={value}>{value === "none" ? "None" : value === "roundedrect" ? "Rounded rectangle" : "Circle"}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
@@ -1748,11 +1741,9 @@ const VideoEditor = () => {
                     <Select value={exportS.resolution} onValueChange={(v: ExportSettings["resolution"]) => setExportS({ ...exportS, resolution: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="source">Source</SelectItem>
-                        <SelectItem value="480p">480p</SelectItem>
-                        <SelectItem value="720p">720p HD</SelectItem>
-                        <SelectItem value="1080p">1080p Full HD</SelectItem>
-                        <SelectItem value="4k">4K UHD</SelectItem>
+                        {RESOLUTION_OPTIONS.map((value) => (
+                          <SelectItem key={value} value={value}>{value === "source" ? "Source" : value === "720p" ? "720p HD" : value === "1080p" ? "1080p Full HD" : value === "4k" ? "4K UHD" : "480p"}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -1761,8 +1752,9 @@ const VideoEditor = () => {
                     <Select value={exportS.format} onValueChange={(v: ExportSettings["format"]) => setExportS({ ...exportS, format: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="mp4">MP4 (H.264)</SelectItem>
-                        <SelectItem value="webm">WebM (VP8)</SelectItem>
+                        {FORMAT_OPTIONS.map((value) => (
+                          <SelectItem key={value} value={value}>{value === "mp4" ? "MP4 (H.264)" : "WebM (VP8)"}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -1777,10 +1769,9 @@ const VideoEditor = () => {
                   <Select value={exportS.loopMode} onValueChange={(v: ExportSettings["loopMode"]) => setExportS({ ...exportS, loopMode: v })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">Off (play once)</SelectItem>
-                      <SelectItem value="loop2">Loop 2× (play twice)</SelectItem>
-                      <SelectItem value="loop3">Loop 3× (play 3 times)</SelectItem>
-                      <SelectItem value="boomerang">Boomerang (forward + reverse)</SelectItem>
+                      {LOOP_OPTIONS.map((value) => (
+                        <SelectItem key={value} value={value}>{value === "none" ? "Off (play once)" : value === "loop2" ? "Loop 2× (play twice)" : value === "loop3" ? "Loop 3× (play 3 times)" : "Boomerang (forward + reverse)"}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
