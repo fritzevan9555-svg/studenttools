@@ -7,7 +7,7 @@ import {
   Wand2, PictureInPicture2, AudioWaveform, Repeat, FlipHorizontal,
 } from "lucide-react";
 import { fetchFile } from "@ffmpeg/util";
-import { getFFmpeg } from "@/lib/ffmpeg-loader";
+import { getFFmpeg, resetFFmpeg } from "@/lib/ffmpeg-loader";
 import { ensureFont } from "@/lib/ffmpeg-font";
 import { parseSrt, escDraw, type SrtCue } from "@/lib/subtitles";
 import { Button } from "@/components/ui/button";
@@ -395,6 +395,21 @@ const VideoEditor = () => {
   const [recording, setRecording] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const recRef = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream } | null>(null);
+  const cancelRef = useRef(false);
+  const ffRef = useRef<Awaited<ReturnType<typeof getFFmpeg>> | null>(null);
+
+  const cancelExport = () => {
+    if (!busy || cancelRef.current) return;
+    cancelRef.current = true;
+    try {
+      ffRef.current?.terminate();
+    } catch (e) {
+      console.warn("ffmpeg terminate failed", e);
+    }
+    resetFFmpeg();
+    ffRef.current = null;
+    toast.message("Export canceled");
+  };
 
   const fileRef = useRef<HTMLInputElement>(null);
   const imgRef = useRef<HTMLInputElement>(null);
@@ -547,6 +562,7 @@ const VideoEditor = () => {
     build: (ff: Awaited<ReturnType<typeof getFFmpeg>>) => Promise<{ outName: string; mime?: string; downloadName?: string }>,
   ) => {
     if (!clips.length) { toast.error("Upload a video first"); return; }
+    cancelRef.current = false;
     setBusy(true); setProgress(0.02); setStage(`${label} — loading engine`); setResultUrl(null);
     const expectedSeconds = Math.max(
       0.1,
@@ -582,9 +598,12 @@ const VideoEditor = () => {
           pushProgress(0.18 + Math.min(0.78, Math.max(safeRatio, timeRatio) * 0.78));
         },
       );
+      ffRef.current = ff;
+      if (cancelRef.current) throw new Error("__canceled__");
       setStage(`${label} — preparing files`);
       pushProgress(0.14);
       const { outName, mime = "video/mp4", downloadName } = await build(ff);
+      if (cancelRef.current) throw new Error("__canceled__");
       setStage(`${label} — packaging`);
       pushProgress(0.96);
       const data = await ff.readFile(outName);
@@ -597,12 +616,17 @@ const VideoEditor = () => {
       setProgress(1);
       toast.success("Done — preview below");
     } catch (e) {
-      console.error(e);
-      const msg = (e as Error)?.message || String(e) || "Unknown error";
-      toast.error("Processing failed: " + msg);
+      if (cancelRef.current || (e as Error)?.message === "__canceled__") {
+        // Canceled by user — already toasted in cancelExport
+      } else {
+        console.error(e);
+        const msg = (e as Error)?.message || String(e) || "Unknown error";
+        toast.error("Processing failed: " + msg);
+      }
     } finally {
       window.clearInterval(fallbackTimer);
-      setBusy(false); setStage("");
+      ffRef.current = null;
+      setBusy(false); setStage(""); setProgress(0);
     }
   };
 
@@ -1306,8 +1330,18 @@ const VideoEditor = () => {
         </section>
 
         {busy && (
-          <div className="mt-6 animate-fade-in">
+          <div className="mt-6 animate-fade-in space-y-3">
             <ExportProgress progress={progress} stage={stage} />
+            <div className="flex justify-end">
+              <Button
+                onClick={cancelExport}
+                variant="outline"
+                size="sm"
+                disabled={cancelRef.current}
+              >
+                Cancel export
+              </Button>
+            </div>
           </div>
         )}
 
