@@ -617,13 +617,19 @@ const VideoEditor = () => {
         chain += `;[${label}][pip]overlay=(main_w-overlay_w)*${settings.pip.x / 100}:(main_h-overlay_h)*${settings.pip.y / 100}:shortest=1[vpip]`;
         label = "vpip";
       }
-      // Mask shapes — use crop + vignette-style fade instead of geq (which isn't in ffmpeg-wasm)
+      // Mask shapes — create a real alpha mask, then composite onto a black frame.
+      // Without the composite, MP4 drops alpha and the mask appears to do nothing.
       if (settings.fx.mask === "circle") {
-        chain += `;[${label}]crop='min(iw,ih)':'min(iw,ih)',vignette=PI/2.4:eval=init[vmask]`;
+        chain += `;[${label}]split[masksrc][maskbgsrc]`;
+        chain += `;[masksrc]format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte((X-W/2)*(X-W/2)+(Y-H/2)*(Y-H/2),(min(W,H)/2)*(min(W,H)/2)),255,0)'[masked]`;
+        chain += `;[maskbgsrc]drawbox=x=0:y=0:w=iw:h=ih:color=black@1:t=fill[maskbg]`;
+        chain += `;[maskbg][masked]overlay=format=auto[vmask]`;
         label = "vmask";
       } else if (settings.fx.mask === "roundedrect") {
-        // Soft rounded edge via padded vignette
-        chain += `;[${label}]vignette=PI/3.5:eval=init[vmask]`;
+        chain += `;[${label}]split[masksrc][maskbgsrc]`;
+        chain += `;[masksrc]format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(gte(min(min(X,W-X),min(Y,H-Y)),40),255,if(lte(max(40-min(X,W-X),0)*max(40-min(X,W-X),0)+max(40-min(Y,H-Y),0)*max(40-min(Y,H-Y),0),1600),255,0))'[masked]`;
+        chain += `;[maskbgsrc]drawbox=x=0:y=0:w=iw:h=ih:color=black@1:t=fill[maskbg]`;
+        chain += `;[maskbg][masked]overlay=format=auto[vmask]`;
         label = "vmask";
       }
 
