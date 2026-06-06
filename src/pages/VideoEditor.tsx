@@ -1313,9 +1313,9 @@ const VideoEditor = () => {
                   <div>
                     <Label className="flex items-center gap-2"><RotateCw className="w-4 h-4" />Rotation</Label>
                     <div className="flex gap-2 mt-2">
-                      {[0, 90, 180, 270].map((r) => (
+                      {ROTATIONS.map((r) => (
                         <Button key={r} size="sm" variant={settings.rotate === r ? "default" : "outline"}
-                          onClick={() => update({ rotate: r as any })}>{r}°</Button>
+                          onClick={() => update({ rotate: r })}>{r}°</Button>
                       ))}
                     </div>
                   </div>
@@ -1641,7 +1641,7 @@ const VideoEditor = () => {
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div>
                       <Label className="text-xs">Ken Burns camera move</Label>
-                      <Select value={settings.fx.kenBurns} onValueChange={(v) => update({ fx: { ...settings.fx, kenBurns: v as any } })}>
+                      <Select value={settings.fx.kenBurns} onValueChange={(v: CreativeFx["kenBurns"]) => update({ fx: { ...settings.fx, kenBurns: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="off">Off</SelectItem>
@@ -1654,7 +1654,7 @@ const VideoEditor = () => {
                     </div>
                     <div>
                       <Label className="text-xs">Mirror / flip</Label>
-                      <Select value={settings.fx.mirror} onValueChange={(v) => update({ fx: { ...settings.fx, mirror: v as any } })}>
+                      <Select value={settings.fx.mirror} onValueChange={(v: CreativeFx["mirror"]) => update({ fx: { ...settings.fx, mirror: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="off">Off</SelectItem>
@@ -1666,7 +1666,7 @@ const VideoEditor = () => {
                     </div>
                     <div>
                       <Label className="text-xs">Color curves preset</Label>
-                      <Select value={settings.fx.curves} onValueChange={(v) => update({ fx: { ...settings.fx, curves: v as any } })}>
+                      <Select value={settings.fx.curves} onValueChange={(v: CreativeFx["curves"]) => update({ fx: { ...settings.fx, curves: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="none">None</SelectItem>
@@ -1681,7 +1681,7 @@ const VideoEditor = () => {
                     </div>
                     <div>
                       <Label className="text-xs">Mask shape</Label>
-                      <Select value={settings.fx.mask} onValueChange={(v) => update({ fx: { ...settings.fx, mask: v as any } })}>
+                      <Select value={settings.fx.mask} onValueChange={(v: CreativeFx["mask"]) => update({ fx: { ...settings.fx, mask: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="none">None</SelectItem>
@@ -1745,7 +1745,7 @@ const VideoEditor = () => {
                 <div className="grid sm:grid-cols-3 gap-4">
                   <div>
                     <Label>Resolution</Label>
-                    <Select value={exportS.resolution} onValueChange={(v) => setExportS({ ...exportS, resolution: v as any })}>
+                    <Select value={exportS.resolution} onValueChange={(v: ExportSettings["resolution"]) => setExportS({ ...exportS, resolution: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="source">Source</SelectItem>
@@ -1758,7 +1758,7 @@ const VideoEditor = () => {
                   </div>
                   <div>
                     <Label>Format</Label>
-                    <Select value={exportS.format} onValueChange={(v) => setExportS({ ...exportS, format: v as any })}>
+                    <Select value={exportS.format} onValueChange={(v: ExportSettings["format"]) => setExportS({ ...exportS, format: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="mp4">MP4 (H.264)</SelectItem>
@@ -1774,7 +1774,7 @@ const VideoEditor = () => {
                 </div>
                 <div>
                   <Label className="flex items-center gap-1.5"><Repeat className="w-4 h-4" />Loop / boomerang</Label>
-                  <Select value={exportS.loopMode} onValueChange={(v) => setExportS({ ...exportS, loopMode: v as any })}>
+                  <Select value={exportS.loopMode} onValueChange={(v: ExportSettings["loopMode"]) => setExportS({ ...exportS, loopMode: v })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">Off (play once)</SelectItem>
