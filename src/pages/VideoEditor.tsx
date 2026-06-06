@@ -261,7 +261,9 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
 
   for (const t of s.texts) {
     if (!t.text.trim()) continue;
-    const shadow = t.shadow ? `:shadowcolor=black@0.6:shadowx=2:shadowy=2` : "";
+    // Shadow toggle now actually controls whether the dark backdrop+shadow renders
+    const shadow = t.shadow ? `:shadowcolor=black@0.7:shadowx=2:shadowy=2` : "";
+    const box = t.shadow ? `:box=1:boxcolor=black@0.4:boxborderw=10` : "";
     const outline = t.outlineWidth > 0
       ? `:bordercolor=${t.outlineColor}:borderw=${t.outlineWidth}`
       : "";
@@ -286,15 +288,15 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
           : `between(t,${cueStart.toFixed(2)},${(cueStart + step).toFixed(2)})`;
         vf.push(
           `drawtext=fontfile=font.ttf:text='${sub}':fontcolor=${t.color}:fontsize=${t.fontSize}` +
-          `:x=${xExpr}:y=(h-text_h)*${t.y / 100}${shadow}${outline}` +
-          `:box=1:boxcolor=black@0.4:boxborderw=8:enable='${enable}'`,
+          `:x=${xExpr}:y=(h-text_h)*${t.y / 100}${shadow}${outline}${box}` +
+          `:enable='${enable}'`,
         );
       }
     } else {
       vf.push(
         `drawtext=fontfile=font.ttf:text='${txt}':fontcolor=${t.color}:fontsize=${t.fontSize}` +
-        `:x=${xExpr}:y=(h-text_h)*${t.y / 100}${shadow}${outline}` +
-        `:box=1:boxcolor=black@0.4:boxborderw=10:alpha='${alpha}':enable='${between}'`,
+        `:x=${xExpr}:y=(h-text_h)*${t.y / 100}${shadow}${outline}${box}` +
+        `:alpha='${alpha}':enable='${between}'`,
       );
     }
   }
