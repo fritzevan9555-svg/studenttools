@@ -81,6 +81,8 @@ type MusicTrack = {
   loop: boolean;
 };
 
+type Rotation = Settings extends { rotate: infer R } ? R : never;
+
 type Settings = {
   trimStart: number; trimEnd: number;
   speed: number; rotate: 0 | 90 | 180 | 270; mute: boolean;
@@ -137,6 +139,15 @@ const DEF: Settings = {
 };
 
 const DEF_EXPORT: ExportSettings = { resolution: "source", format: "mp4", crf: 23, loopMode: "none" };
+
+const ROTATIONS: Rotation[] = [0, 90, 180, 270];
+const KEN_BURNS_OPTIONS: CreativeFx["kenBurns"][] = ["off", "zoomin", "zoomout", "panleft", "panright"];
+const MIRROR_OPTIONS: CreativeFx["mirror"][] = ["off", "h", "v", "both"];
+const CURVES_OPTIONS: CreativeFx["curves"][] = ["none", "lighter", "darker", "increase_contrast", "vintage", "negative", "color_negative"];
+const MASK_OPTIONS: CreativeFx["mask"][] = ["none", "circle", "roundedrect"];
+const RESOLUTION_OPTIONS: ExportSettings["resolution"][] = ["source", "480p", "720p", "1080p", "4k"];
+const FORMAT_OPTIONS: ExportSettings["format"][] = ["mp4", "webm"];
+const LOOP_OPTIONS: ExportSettings["loopMode"][] = ["none", "loop2", "loop3", "boomerang"];
 
 const RES_MAP: Record<ExportSettings["resolution"], string | null> = {
   source: null, "480p": "854:480", "720p": "1280:720",
