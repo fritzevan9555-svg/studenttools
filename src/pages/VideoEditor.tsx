@@ -81,9 +81,11 @@ type MusicTrack = {
   loop: boolean;
 };
 
+type Rotation = 0 | 90 | 180 | 270;
+
 type Settings = {
   trimStart: number; trimEnd: number;
-  speed: number; rotate: 0 | 90 | 180 | 270; mute: boolean;
+  speed: number; rotate: Rotation; mute: boolean;
   cropOn: boolean; crop: { x: number; y: number; w: number; h: number };
   brightness: number; contrast: number; saturation: number;
   blur: number; sharpen: number; vignette: boolean;
@@ -137,6 +139,15 @@ const DEF: Settings = {
 };
 
 const DEF_EXPORT: ExportSettings = { resolution: "source", format: "mp4", crf: 23, loopMode: "none" };
+
+const ROTATIONS: Rotation[] = [0, 90, 180, 270];
+const KEN_BURNS_OPTIONS: CreativeFx["kenBurns"][] = ["off", "zoomin", "zoomout", "panleft", "panright"];
+const MIRROR_OPTIONS: CreativeFx["mirror"][] = ["off", "h", "v", "both"];
+const CURVES_OPTIONS: CreativeFx["curves"][] = ["none", "lighter", "darker", "increase_contrast", "vintage", "negative", "color_negative"];
+const MASK_OPTIONS: CreativeFx["mask"][] = ["none", "circle", "roundedrect"];
+const RESOLUTION_OPTIONS: ExportSettings["resolution"][] = ["source", "480p", "720p", "1080p", "4k"];
+const FORMAT_OPTIONS: ExportSettings["format"][] = ["mp4", "webm"];
+const LOOP_OPTIONS: ExportSettings["loopMode"][] = ["none", "loop2", "loop3", "boomerang"];
 
 const RES_MAP: Record<ExportSettings["resolution"], string | null> = {
   source: null, "480p": "854:480", "720p": "1280:720",
@@ -200,10 +211,12 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
   const sat = (s.saturation * Math.max(0.1, s.pro.vibrance)).toFixed(2);
   vf.push(`eq=brightness=${s.brightness.toFixed(2)}:contrast=${s.contrast.toFixed(2)}:saturation=${sat}:gamma=${s.pro.gamma.toFixed(2)}`);
   if (s.pro.temperature !== 0 || s.pro.tint !== 0) {
-    const rs = (s.pro.temperature / 200).toFixed(3);   // warm → +red
-    const bs = (-s.pro.temperature / 200).toFixed(3);  // warm → -blue
-    const gs = (s.pro.tint / 200).toFixed(3);          // +tint → +green
-    vf.push(`colorbalance=rs=${rs}:gs=${gs}:bs=${bs}`);
+    const temp = s.pro.temperature / 100;
+    const tint = s.pro.tint / 100;
+    const rr = Math.max(0.5, Math.min(1.5, 1 + temp * 0.22 + Math.max(0, tint) * 0.08)).toFixed(3);
+    const gg = Math.max(0.5, Math.min(1.5, 1 - Math.max(0, tint) * 0.16 + Math.max(0, -tint) * 0.16)).toFixed(3);
+    const bb = Math.max(0.5, Math.min(1.5, 1 - temp * 0.22 + Math.max(0, tint) * 0.08)).toFixed(3);
+    vf.push(`colorchannelmixer=rr=${rr}:gg=${gg}:bb=${bb}`);
   }
   if (s.hue !== 0) vf.push(`hue=h=${s.hue}`);
 
@@ -409,7 +422,9 @@ const VideoEditor = () => {
         slim[k] = rest;
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ slim, exportS, mergeTransition, transitionDur }));
-    } catch {}
+    } catch (e) {
+      console.warn("Could not autosave video editor settings", e);
+    }
   }, [settingsMap, exportS, mergeTransition, transitionDur]);
 
   useEffect(() => {
@@ -420,7 +435,9 @@ const VideoEditor = () => {
       if (p?.exportS) setExportS({ ...DEF_EXPORT, ...p.exportS });
       if (p?.mergeTransition) setMergeTransition(p.mergeTransition);
       if (typeof p?.transitionDur === "number") setTransitionDur(p.transitionDur);
-    } catch {}
+    } catch (e) {
+      console.warn("Could not restore video editor settings", e);
+    }
   }, []);
 
   const update = useCallback(
@@ -853,7 +870,7 @@ const VideoEditor = () => {
   };
 
   const saveProject = () => {
-    const slim: Record<string, any> = {};
+    const slim: Record<string, Omit<Settings, "image">> = {};
     for (const [k, v] of Object.entries(settingsMap)) {
       const clip = clips.find((c) => c.id === k);
       if (!clip) continue;
@@ -895,11 +912,11 @@ const VideoEditor = () => {
   // ----- Live Preview (CSS-based, instant feedback) -----------------------
   const imageOverlayUrl = useMemo(
     () => (settings.image ? URL.createObjectURL(settings.image.file) : null),
-    [settings.image?.file],
+    [settings.image],
   );
   const pipOverlayUrl = useMemo(
     () => (settings.pip ? URL.createObjectURL(settings.pip.file) : null),
-    [settings.pip?.file],
+    [settings.pip],
   );
   useEffect(() => () => { if (imageOverlayUrl) URL.revokeObjectURL(imageOverlayUrl); }, [imageOverlayUrl]);
   useEffect(() => () => { if (pipOverlayUrl) URL.revokeObjectURL(pipOverlayUrl); }, [pipOverlayUrl]);
@@ -909,12 +926,38 @@ const VideoEditor = () => {
     parts.push(`brightness(${(1 + settings.brightness).toFixed(2)})`);
     parts.push(`contrast(${settings.contrast.toFixed(2)})`);
     parts.push(`saturate(${(settings.saturation * Math.max(0.1, settings.pro.vibrance)).toFixed(2)})`);
+    if (settings.pro.gamma !== 1) parts.push(`brightness(${(1 + (1 - settings.pro.gamma) * 0.22).toFixed(2)})`);
     if (settings.hue) parts.push(`hue-rotate(${settings.hue}deg)`);
     if (settings.blur > 0) parts.push(`blur(${settings.blur}px)`);
     if (settings.fx.curves === "negative" || settings.fx.curves === "color_negative") parts.push("invert(1)");
     if (settings.fx.edges) parts.push("grayscale(1) contrast(2)");
     return parts.join(" ");
-  }, [settings.brightness, settings.contrast, settings.saturation, settings.pro.vibrance, settings.hue, settings.blur, settings.fx.curves, settings.fx.edges]);
+  }, [settings.brightness, settings.contrast, settings.saturation, settings.pro.vibrance, settings.pro.gamma, settings.hue, settings.blur, settings.fx.curves, settings.fx.edges]);
+
+  const previewColorMix = useMemo<React.CSSProperties>(() => {
+    const temp = settings.pro.temperature / 100;
+    const tint = settings.pro.tint / 100;
+    const red = Math.max(0, Math.min(255, 255 * (1 + temp * 0.18 + Math.max(0, tint) * 0.07)));
+    const green = Math.max(0, Math.min(255, 255 * (1 - Math.max(0, tint) * 0.18 + Math.max(0, -tint) * 0.18)));
+    const blue = Math.max(0, Math.min(255, 255 * (1 - temp * 0.18 + Math.max(0, tint) * 0.07)));
+    const active = settings.pro.temperature !== 0 || settings.pro.tint !== 0;
+    return {
+      backgroundColor: `rgb(${Math.round(red)} ${Math.round(green)} ${Math.round(blue)} / ${active ? 0.18 : 0})`,
+      mixBlendMode: settings.pro.temperature > 0 ? "soft-light" : "color",
+    };
+  }, [settings.pro.temperature, settings.pro.tint]);
+
+  const proPreviewNote = useMemo(() => {
+    const notes: string[] = [];
+    if (settings.pro.stabilize) notes.push("stabilize applies on export");
+    if (settings.pro.interpolate && settings.speed >= 1) notes.push("smooth slow‑mo needs Speed below 1×");
+    if (settings.pro.motionBlur > 0) notes.push("motion blur applies on export");
+    if (settings.pro.grain > 0) notes.push("grain applies on export");
+    if (settings.afx.reverb || settings.afx.pitch || settings.afx.loudnorm || settings.afx.compress || settings.afx.limiter || settings.afx.eqLow || settings.afx.eqMid || settings.afx.eqHigh || settings.afx.bass || settings.afx.treble) {
+      notes.push("Pro audio changes apply on export");
+    }
+    return notes.join(" · ");
+  }, [settings.pro.stabilize, settings.pro.interpolate, settings.speed, settings.pro.motionBlur, settings.pro.grain, settings.afx]);
 
   const previewTransform = useMemo(() => {
     const t: string[] = [];
@@ -1041,6 +1084,14 @@ const VideoEditor = () => {
                         style={{ boxShadow: "inset 0 0 120px 40px rgba(0,0,0,0.75)" }}
                       />
                     )}
+                    {(settings.pro.temperature !== 0 || settings.pro.tint !== 0) && (
+                      <div className="pointer-events-none absolute inset-0" style={previewColorMix} />
+                    )}
+                    {settings.pro.timecode && (
+                      <div className="pointer-events-none absolute left-5 top-5 rounded bg-background/70 px-2 py-1 font-mono text-xs font-semibold text-foreground shadow-sm">
+                        {fmt(previewTime)}
+                      </div>
+                    )}
                     {imageOverlayUrl && settings.image && (
                       <img
                         src={imageOverlayUrl}
@@ -1105,6 +1156,7 @@ const VideoEditor = () => {
                 </div>
                 <div className="px-3 pb-3 text-[10px] uppercase tracking-wide text-muted-foreground/70">
                   Live preview · color, blur, crop, rotate, mirror, overlays & text shown in real time
+                  {proPreviewNote && <span className="block normal-case tracking-normal text-muted-foreground">{proPreviewNote}</span>}
                 </div>
               </div>
             )}
@@ -1261,9 +1313,9 @@ const VideoEditor = () => {
                   <div>
                     <Label className="flex items-center gap-2"><RotateCw className="w-4 h-4" />Rotation</Label>
                     <div className="flex gap-2 mt-2">
-                      {[0, 90, 180, 270].map((r) => (
+                      {ROTATIONS.map((r) => (
                         <Button key={r} size="sm" variant={settings.rotate === r ? "default" : "outline"}
-                          onClick={() => update({ rotate: r as any })}>{r}°</Button>
+                          onClick={() => update({ rotate: r })}>{r}°</Button>
                       ))}
                     </div>
                   </div>
@@ -1534,7 +1586,11 @@ const VideoEditor = () => {
                   <Button size="sm" variant={settings.pro.stabilize ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, stabilize: !settings.pro.stabilize } })}>
                     Stabilize {settings.pro.stabilize ? "on" : "off"}
                   </Button>
-                  <Button size="sm" variant={settings.pro.interpolate ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, interpolate: !settings.pro.interpolate } })}>
+                  <Button size="sm" variant={settings.pro.interpolate ? "default" : "outline"} onClick={() => update((s) => ({
+                    ...s,
+                    speed: !s.pro.interpolate && s.speed >= 1 ? 0.5 : s.speed,
+                    pro: { ...s.pro, interpolate: !s.pro.interpolate },
+                  }))}>
                     Smooth slow-mo {settings.pro.interpolate ? "on" : "off"}
                   </Button>
                   <Button size="sm" variant={settings.pro.timecode ? "default" : "outline"} onClick={() => update({ pro: { ...settings.pro, timecode: !settings.pro.timecode } })}>
@@ -1585,52 +1641,45 @@ const VideoEditor = () => {
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div>
                       <Label className="text-xs">Ken Burns camera move</Label>
-                      <Select value={settings.fx.kenBurns} onValueChange={(v) => update({ fx: { ...settings.fx, kenBurns: v as any } })}>
+                      <Select value={settings.fx.kenBurns} onValueChange={(v: CreativeFx["kenBurns"]) => update({ fx: { ...settings.fx, kenBurns: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="off">Off</SelectItem>
-                          <SelectItem value="zoomin">Zoom in</SelectItem>
-                          <SelectItem value="zoomout">Zoom out</SelectItem>
-                          <SelectItem value="panleft">Pan left</SelectItem>
-                          <SelectItem value="panright">Pan right</SelectItem>
+                          {KEN_BURNS_OPTIONS.map((value) => (
+                            <SelectItem key={value} value={value}>{value === "off" ? "Off" : value.replace("zoom", "Zoom ").replace("pan", "Pan ")}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
                     <div>
                       <Label className="text-xs">Mirror / flip</Label>
-                      <Select value={settings.fx.mirror} onValueChange={(v) => update({ fx: { ...settings.fx, mirror: v as any } })}>
+                      <Select value={settings.fx.mirror} onValueChange={(v: CreativeFx["mirror"]) => update({ fx: { ...settings.fx, mirror: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="off">Off</SelectItem>
-                          <SelectItem value="h">Horizontal</SelectItem>
-                          <SelectItem value="v">Vertical</SelectItem>
-                          <SelectItem value="both">Both (180°)</SelectItem>
+                          {MIRROR_OPTIONS.map((value) => (
+                            <SelectItem key={value} value={value}>{value === "off" ? "Off" : value === "h" ? "Horizontal" : value === "v" ? "Vertical" : "Both (180°)"}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
                     <div>
                       <Label className="text-xs">Color curves preset</Label>
-                      <Select value={settings.fx.curves} onValueChange={(v) => update({ fx: { ...settings.fx, curves: v as any } })}>
+                      <Select value={settings.fx.curves} onValueChange={(v: CreativeFx["curves"]) => update({ fx: { ...settings.fx, curves: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="none">None</SelectItem>
-                          <SelectItem value="lighter">Lighter</SelectItem>
-                          <SelectItem value="darker">Darker</SelectItem>
-                          <SelectItem value="increase_contrast">More contrast</SelectItem>
-                          <SelectItem value="vintage">Vintage</SelectItem>
-                          <SelectItem value="negative">Negative</SelectItem>
-                          <SelectItem value="color_negative">Color negative</SelectItem>
+                          {CURVES_OPTIONS.map((value) => (
+                            <SelectItem key={value} value={value}>{value === "none" ? "None" : value === "increase_contrast" ? "More contrast" : value.replace("_", " ").replace(/^./, (c) => c.toUpperCase())}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
                     <div>
                       <Label className="text-xs">Mask shape</Label>
-                      <Select value={settings.fx.mask} onValueChange={(v) => update({ fx: { ...settings.fx, mask: v as any } })}>
+                      <Select value={settings.fx.mask} onValueChange={(v: CreativeFx["mask"]) => update({ fx: { ...settings.fx, mask: v } })}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="none">None</SelectItem>
-                          <SelectItem value="circle">Circle</SelectItem>
-                          <SelectItem value="roundedrect">Rounded rectangle</SelectItem>
+                          {MASK_OPTIONS.map((value) => (
+                            <SelectItem key={value} value={value}>{value === "none" ? "None" : value === "roundedrect" ? "Rounded rectangle" : "Circle"}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
@@ -1689,24 +1738,23 @@ const VideoEditor = () => {
                 <div className="grid sm:grid-cols-3 gap-4">
                   <div>
                     <Label>Resolution</Label>
-                    <Select value={exportS.resolution} onValueChange={(v) => setExportS({ ...exportS, resolution: v as any })}>
+                    <Select value={exportS.resolution} onValueChange={(v: ExportSettings["resolution"]) => setExportS({ ...exportS, resolution: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="source">Source</SelectItem>
-                        <SelectItem value="480p">480p</SelectItem>
-                        <SelectItem value="720p">720p HD</SelectItem>
-                        <SelectItem value="1080p">1080p Full HD</SelectItem>
-                        <SelectItem value="4k">4K UHD</SelectItem>
+                        {RESOLUTION_OPTIONS.map((value) => (
+                          <SelectItem key={value} value={value}>{value === "source" ? "Source" : value === "720p" ? "720p HD" : value === "1080p" ? "1080p Full HD" : value === "4k" ? "4K UHD" : "480p"}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
                   <div>
                     <Label>Format</Label>
-                    <Select value={exportS.format} onValueChange={(v) => setExportS({ ...exportS, format: v as any })}>
+                    <Select value={exportS.format} onValueChange={(v: ExportSettings["format"]) => setExportS({ ...exportS, format: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="mp4">MP4 (H.264)</SelectItem>
-                        <SelectItem value="webm">WebM (VP8)</SelectItem>
+                        {FORMAT_OPTIONS.map((value) => (
+                          <SelectItem key={value} value={value}>{value === "mp4" ? "MP4 (H.264)" : "WebM (VP8)"}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -1718,13 +1766,12 @@ const VideoEditor = () => {
                 </div>
                 <div>
                   <Label className="flex items-center gap-1.5"><Repeat className="w-4 h-4" />Loop / boomerang</Label>
-                  <Select value={exportS.loopMode} onValueChange={(v) => setExportS({ ...exportS, loopMode: v as any })}>
+                  <Select value={exportS.loopMode} onValueChange={(v: ExportSettings["loopMode"]) => setExportS({ ...exportS, loopMode: v })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">Off (play once)</SelectItem>
-                      <SelectItem value="loop2">Loop 2× (play twice)</SelectItem>
-                      <SelectItem value="loop3">Loop 3× (play 3 times)</SelectItem>
-                      <SelectItem value="boomerang">Boomerang (forward + reverse)</SelectItem>
+                      {LOOP_OPTIONS.map((value) => (
+                        <SelectItem key={value} value={value}>{value === "none" ? "Off (play once)" : value === "loop2" ? "Loop 2× (play twice)" : value === "loop3" ? "Loop 3× (play 3 times)" : "Boomerang (forward + reverse)"}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
