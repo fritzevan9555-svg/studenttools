@@ -6,8 +6,19 @@ let loadPromise: Promise<FFmpeg> | null = null;
 let logHandler: (e: { message: string }) => void = () => {};
 let progressHandler: (e: { progress: number; time?: number }) => void = () => {};
 
-// Try multiple CDNs — unpkg sometimes serves a partial body that fails to import in the worker.
-const CORE_BASES = [
+// Prefer multithreaded core when the page is cross-origin-isolated (COOP/COEP set
+// + SharedArrayBuffer available). MT is roughly 2-3x faster on multi-core CPUs.
+// Falls back to single-thread if MT can't load (e.g. no isolation in prod).
+const canUseMT =
+  typeof window !== "undefined" &&
+  (window as unknown as { crossOriginIsolated?: boolean }).crossOriginIsolated === true &&
+  typeof SharedArrayBuffer !== "undefined";
+
+const MT_BASES = [
+  "https://cdn.jsdelivr.net/npm/@ffmpeg/core-mt@0.12.10/dist/umd",
+  "https://unpkg.com/@ffmpeg/core-mt@0.12.10/dist/umd",
+];
+const ST_BASES = [
   "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd",
   "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd",
 ];
@@ -15,12 +26,16 @@ const CORE_BASES = [
 const loadFrom = async (
   base: string,
   ff: FFmpeg,
+  mt: boolean,
 ) => {
-  const [coreURL, wasmURL] = await Promise.all([
-    toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
-    toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
-  ]);
-  await ff.load({ coreURL, wasmURL });
+  const files: { coreURL: string; wasmURL: string; workerURL?: string } = {
+    coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
+    wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
+  };
+  if (mt) {
+    files.workerURL = await toBlobURL(`${base}/ffmpeg-core.worker.js`, "text/javascript");
+  }
+  await ff.load(files);
 };
 
 export const getFFmpeg = (
@@ -55,14 +70,19 @@ export const getFFmpeg = (
 
   loadPromise = (async () => {
     let lastErr: unknown;
-    for (const base of CORE_BASES) {
+    const attempts: Array<{ base: string; mt: boolean }> = [];
+    if (canUseMT) for (const b of MT_BASES) attempts.push({ base: b, mt: true });
+    for (const b of ST_BASES) attempts.push({ base: b, mt: false });
+
+    for (const { base, mt } of attempts) {
       try {
-        await loadFrom(base, ff);
+        await loadFrom(base, ff, mt);
+        console.info(`[ffmpeg] loaded ${mt ? "multithreaded" : "single-thread"} core from ${base}`);
         ffmpegInstance = ff;
         return ff;
       } catch (e) {
         lastErr = e;
-        console.warn(`[ffmpeg] failed to load core from ${base}`, e);
+        console.warn(`[ffmpeg] failed to load ${mt ? "MT" : "ST"} core from ${base}`, e);
       }
     }
     // Reset so the next call can retry from scratch
