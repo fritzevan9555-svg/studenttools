@@ -395,6 +395,21 @@ const VideoEditor = () => {
   const [recording, setRecording] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const recRef = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream } | null>(null);
+  const cancelRef = useRef(false);
+  const ffRef = useRef<Awaited<ReturnType<typeof getFFmpeg>> | null>(null);
+
+  const cancelExport = () => {
+    if (!busy || cancelRef.current) return;
+    cancelRef.current = true;
+    try {
+      ffRef.current?.terminate();
+    } catch (e) {
+      console.warn("ffmpeg terminate failed", e);
+    }
+    resetFFmpeg();
+    ffRef.current = null;
+    toast.message("Export canceled");
+  };
 
   const fileRef = useRef<HTMLInputElement>(null);
   const imgRef = useRef<HTMLInputElement>(null);
