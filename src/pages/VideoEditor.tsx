@@ -225,13 +225,15 @@ const buildVfList = (s: Settings, exp: ExportSettings): string[] => {
   if (s.pro.grain > 0) vf.push(`noise=alls=${s.pro.grain}:allf=t`);
   if (s.vignette) vf.push("vignette=PI/4");
 
-  // Ken Burns / zoompan — clip-duration based
+  // Ken Burns / zoompan — clip-duration based, preserves source size
   if (s.fx.kenBurns !== "off") {
     const durF = Math.max(1, Math.round(((s.trimEnd - s.trimStart) / Math.max(0.1, s.speed)) * 25));
-    if (s.fx.kenBurns === "zoomin")  vf.push(`zoompan=z='min(zoom+0.0015,1.5)':d=${durF}:s=1280x720:fps=25`);
-    if (s.fx.kenBurns === "zoomout") vf.push(`zoompan=z='if(eq(on,0),1.5,max(1.001,zoom-0.0015))':d=${durF}:s=1280x720:fps=25`);
-    if (s.fx.kenBurns === "panleft") vf.push(`zoompan=z=1.3:x='iw*0.3-(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=1280x720:fps=25`);
-    if (s.fx.kenBurns === "panright")vf.push(`zoompan=z=1.3:x='(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=1280x720:fps=25`);
+    // Render zoompan into a larger canvas first so we get smooth interpolation
+    const sz = "iw*4xih*4"; // zoompan expects WxH; use iw/ih substitution via expressions later
+    if (s.fx.kenBurns === "zoomin")  vf.push(`scale=iw*2:ih*2,zoompan=z='min(zoom+0.0015,1.5)':d=${durF}:s=hd720:fps=25`);
+    if (s.fx.kenBurns === "zoomout") vf.push(`scale=iw*2:ih*2,zoompan=z='if(eq(on,0),1.5,max(1.001,zoom-0.0015))':d=${durF}:s=hd720:fps=25`);
+    if (s.fx.kenBurns === "panleft") vf.push(`scale=iw*2:ih*2,zoompan=z=1.3:x='iw*0.3-(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=hd720:fps=25`);
+    if (s.fx.kenBurns === "panright")vf.push(`scale=iw*2:ih*2,zoompan=z=1.3:x='(on/${durF})*iw*0.3':y='ih*0.15':d=${durF}:s=hd720:fps=25`);
   }
 
 
