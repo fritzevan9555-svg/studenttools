@@ -1330,8 +1330,18 @@ const VideoEditor = () => {
         </section>
 
         {busy && (
-          <div className="mt-6 animate-fade-in">
+          <div className="mt-6 animate-fade-in space-y-3">
             <ExportProgress progress={progress} stage={stage} />
+            <div className="flex justify-end">
+              <Button
+                onClick={cancelExport}
+                variant="outline"
+                size="sm"
+                disabled={cancelRef.current}
+              >
+                Cancel export
+              </Button>
+            </div>
           </div>
         )}
 
