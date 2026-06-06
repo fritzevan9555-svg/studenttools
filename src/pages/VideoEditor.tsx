@@ -411,7 +411,9 @@ const VideoEditor = () => {
         slim[k] = rest;
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ slim, exportS, mergeTransition, transitionDur }));
-    } catch {}
+    } catch (e) {
+      console.warn("Could not autosave video editor settings", e);
+    }
   }, [settingsMap, exportS, mergeTransition, transitionDur]);
 
   useEffect(() => {
@@ -422,7 +424,9 @@ const VideoEditor = () => {
       if (p?.exportS) setExportS({ ...DEF_EXPORT, ...p.exportS });
       if (p?.mergeTransition) setMergeTransition(p.mergeTransition);
       if (typeof p?.transitionDur === "number") setTransitionDur(p.transitionDur);
-    } catch {}
+    } catch (e) {
+      console.warn("Could not restore video editor settings", e);
+    }
   }, []);
 
   const update = useCallback(
@@ -855,7 +859,7 @@ const VideoEditor = () => {
   };
 
   const saveProject = () => {
-    const slim: Record<string, any> = {};
+    const slim: Record<string, Omit<Settings, "image">> = {};
     for (const [k, v] of Object.entries(settingsMap)) {
       const clip = clips.find((c) => c.id === k);
       if (!clip) continue;
