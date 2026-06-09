@@ -136,6 +136,7 @@ Deno.serve(async (req) => {
     const opts: GenReq = {
       topic, numSlides,
       audience: body.audience, tone: body.tone, language: body.language, extra: body.extra,
+      textLength: body.textLength,
     };
 
     const sys = systemPrompt(opts);
