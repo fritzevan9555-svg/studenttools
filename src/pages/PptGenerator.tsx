@@ -1,15 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Sparkles, Presentation, Download, Loader2, FileDown, Wand2 } from "lucide-react";
+import { ArrowLeft, Sparkles, Presentation, Download, Loader2, FileDown, Wand2, Image as ImageIcon, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { buildPptx, THEMES, type DeckSpec } from "@/lib/pptx-builder";
 import { buildPdfFromDeck } from "@/lib/pdf-deck-builder";
+import { generateSlideImage } from "@/lib/slide-images";
+import { SlidePreview } from "@/components/ppt/SlidePreview";
 import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 const PptGenerator = () => {
@@ -20,13 +23,12 @@ const PptGenerator = () => {
   const [language, setLanguage] = useState("English");
   const [extra, setExtra] = useState("");
   const [theme, setTheme] = useState<keyof typeof THEMES>("midnight");
+  const [withImages, setWithImages] = useState(true);
   const [loading, setLoading] = useState(false);
   const [building, setBuilding] = useState(false);
   const [buildingPdf, setBuildingPdf] = useState(false);
+  const [imgProgress, setImgProgress] = useState<{ done: number; total: number } | null>(null);
   const [deck, setDeck] = useState<DeckSpec | null>(null);
-
-  const safeName = (ext: string) =>
-    `${(deck?.title || "presentation").replace(/[^\w\d -]/g, "").slice(0, 60) || "presentation"}.${ext}`;
 
   useEffect(() => {
     document.title = "AI PPT Generator — StudentTools";
@@ -35,9 +37,42 @@ const PptGenerator = () => {
       document.head.appendChild(Object.assign(document.createElement("meta"), { name: "description" }));
     meta.setAttribute(
       "content",
-      "Generate beautiful PowerPoint presentations from a topic with AI. Free, fast and downloadable as a real .pptx file.",
+      "Generate beautiful PowerPoint presentations from a topic with AI. Free, fast, multiple themes, per-slide images, downloadable as .pptx or PDF.",
     );
   }, []);
+
+  const safeName = (ext: string) =>
+    `${(deck?.title || "presentation").replace(/[^\w\d -]/g, "").slice(0, 60) || "presentation"}.${ext}`;
+
+  // Generate images for any slide that has an imagePrompt but no imageDataUrl yet.
+  const generateImagesFor = async (d: DeckSpec) => {
+    const targets = d.slides.map((s, i) => ({ s, i })).filter(({ s }) => s.imagePrompt && !s.imageDataUrl);
+    if (!targets.length) return d;
+    setImgProgress({ done: 0, total: targets.length });
+    let done = 0;
+    // Limit concurrency to keep things snappy without overloading.
+    const conc = 3;
+    const updated: DeckSpec = { ...d, slides: [...d.slides] };
+    for (let i = 0; i < targets.length; i += conc) {
+      const batch = targets.slice(i, i + conc);
+      await Promise.all(
+        batch.map(async ({ s, i: idx }) => {
+          try {
+            const dataUrl = await generateSlideImage(s.imagePrompt!, { width: 1280, height: 720 });
+            updated.slides[idx] = { ...updated.slides[idx], imageDataUrl: dataUrl };
+            setDeck({ ...updated, slides: [...updated.slides] });
+          } catch {
+            // ignore — slide just renders without image
+          } finally {
+            done++;
+            setImgProgress({ done, total: targets.length });
+          }
+        }),
+      );
+    }
+    setImgProgress(null);
+    return updated;
+  };
 
   const generate = async () => {
     if (!topic.trim()) {
@@ -55,8 +90,15 @@ const PptGenerator = () => {
       if (err) throw new Error(err);
       const d = (data as { deck?: DeckSpec })?.deck;
       if (!d?.slides?.length) throw new Error("The model returned an empty deck.");
+      // Default layouts if model omitted any
+      d.slides = d.slides.map((s, i) => ({ ...s, layout: s.layout || (i === 0 ? "title" : "bullets") }));
       setDeck(d);
       toast.success(`Generated ${d.slides.length} slides`);
+      if (withImages) {
+        toast.info("Generating slide images…");
+        await generateImagesFor(d);
+        toast.success("Images ready");
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to generate presentation.");
     } finally {
@@ -64,14 +106,25 @@ const PptGenerator = () => {
     }
   };
 
+  const regenerateImage = async (idx: number) => {
+    if (!deck) return;
+    const s = deck.slides[idx];
+    if (!s.imagePrompt) return;
+    try {
+      const dataUrl = await generateSlideImage(s.imagePrompt, { width: 1280, height: 720 });
+      const next = { ...deck, slides: [...deck.slides] };
+      next.slides[idx] = { ...s, imageDataUrl: dataUrl };
+      setDeck(next);
+    } catch {
+      toast.error("Could not regenerate image");
+    }
+  };
+
   const triggerDownload = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
@@ -101,9 +154,27 @@ const PptGenerator = () => {
     }
   };
 
+  const themeSpec = THEMES[theme];
+
+  // Auto-scale 1280x720 slide previews to fit each card.
+  const previewRefs = useRef<Array<HTMLDivElement | null>>([]);
+  useEffect(() => {
+    const fit = () => {
+      previewRefs.current.forEach((el) => {
+        if (!el) return;
+        const w = el.clientWidth;
+        el.style.setProperty("--s", String(w / 1280));
+        el.style.height = `${(w * 720) / 1280}px`;
+      });
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [deck, theme]);
+
   return (
     <div className="min-h-screen">
-      <header className="container max-w-5xl pt-8 pb-4 flex items-center justify-between">
+      <header className="container max-w-6xl pt-8 pb-4 flex items-center justify-between">
         <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="w-4 h-4" /> Back to home
         </Link>
@@ -113,7 +184,7 @@ const PptGenerator = () => {
         </div>
       </header>
 
-      <main className="container max-w-5xl pb-24 space-y-8">
+      <main className="container max-w-6xl pb-24 space-y-8">
         <section className="pt-6 sm:pt-10 space-y-3">
           <div className="flex items-center gap-3">
             <div
@@ -125,7 +196,7 @@ const PptGenerator = () => {
             <div>
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight">AI PPT Generator</h1>
               <p className="text-muted-foreground mt-1">
-                Describe your topic. Get a structured slide deck. Download as a real .pptx file.
+                Beautiful slides with varied layouts, themes, and AI-generated images. Download as .pptx or PDF.
               </p>
             </div>
           </div>
@@ -148,11 +219,7 @@ const PptGenerator = () => {
             <div className="space-y-2">
               <Label htmlFor="num">Slides</Label>
               <Input
-                id="num"
-                type="number"
-                min={3}
-                max={20}
-                value={numSlides}
+                id="num" type="number" min={3} max={20} value={numSlides}
                 onChange={(e) => setNumSlides(Math.max(3, Math.min(20, Number(e.target.value) || 8)))}
               />
             </div>
@@ -182,27 +249,44 @@ const PptGenerator = () => {
           <div className="space-y-2">
             <Label htmlFor="extra">Extra instructions (optional)</Label>
             <Textarea
-              id="extra"
-              value={extra}
-              onChange={(e) => setExtra(e.target.value)}
-              placeholder="e.g. Include a case study, end with a Q&A slide"
-              rows={2}
-              className="resize-none"
+              id="extra" value={extra} onChange={(e) => setExtra(e.target.value)}
+              placeholder="e.g. Include a case study, end with a Q&A slide" rows={2} className="resize-none"
             />
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-4 items-end">
+          <div className="grid sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Theme</Label>
               <Select value={theme} onValueChange={(v) => setTheme(v as keyof typeof THEMES)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {Object.entries(THEMES).map(([k, v]) => (
-                    <SelectItem key={k} value={k}>{v.name}</SelectItem>
+                    <SelectItem key={k} value={k}>
+                      <span className="inline-flex items-center gap-2">
+                        <span className="inline-flex">
+                          <span className="w-3 h-3 rounded-sm" style={{ background: `#${v.bg}` }} />
+                          <span className="w-3 h-3 rounded-sm -ml-0.5" style={{ background: `#${v.accent}` }} />
+                          <span className="w-3 h-3 rounded-sm -ml-0.5" style={{ background: `#${v.accent2}` }} />
+                        </span>
+                        {v.name}
+                      </span>
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
+            <div className="flex items-end justify-between gap-4 rounded-md border bg-background/60 px-4 py-3">
+              <div className="space-y-0.5">
+                <Label htmlFor="img-toggle" className="flex items-center gap-1.5">
+                  <ImageIcon className="w-3.5 h-3.5" /> Generate slide images
+                </Label>
+                <p className="text-xs text-muted-foreground">Free AI images per slide via Pollinations.ai</p>
+              </div>
+              <Switch id="img-toggle" checked={withImages} onCheckedChange={setWithImages} />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
             <Button onClick={generate} disabled={loading} variant="luxury" size="lg" className="w-full sm:w-auto">
               {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> Generating…</> : <><Wand2 className="w-4 h-4" /> Generate slides</>}
             </Button>
@@ -210,11 +294,16 @@ const PptGenerator = () => {
         </section>
 
         {deck && (
-          <section className="space-y-4">
+          <section className="space-y-5">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
                 <h2 className="text-xl font-semibold tracking-tight">{deck.title}</h2>
                 {deck.subtitle && <p className="text-muted-foreground text-sm">{deck.subtitle}</p>}
+                {imgProgress && (
+                  <p className="text-xs text-muted-foreground mt-1 inline-flex items-center gap-1.5">
+                    <Loader2 className="w-3 h-3 animate-spin" /> Generating images {imgProgress.done}/{imgProgress.total}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button onClick={download} disabled={building || buildingPdf} variant="gold" size="lg">
@@ -226,21 +315,27 @@ const PptGenerator = () => {
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {deck.slides.map((s, i) => (
-                <div key={i} className="rounded-xl border bg-card/60 p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase tracking-widest text-muted-foreground">Slide {i + 1}</span>
-                    <FileDown className="w-3.5 h-3.5 text-muted-foreground" />
+                <div key={i} className="space-y-2">
+                  <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+                    <span>Slide {i + 1} · {s.layout || (i === 0 ? "title" : "bullets")}</span>
+                    {s.imagePrompt && (
+                      <button
+                        onClick={() => regenerateImage(i)}
+                        className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+                        title="Regenerate image"
+                      >
+                        <RefreshCw className="w-3 h-3" /> image
+                      </button>
+                    )}
                   </div>
-                  <h3 className="font-semibold leading-snug">{s.title}</h3>
-                  {s.bullets && s.bullets.length > 0 && (
-                    <ul className="text-sm text-muted-foreground space-y-1 list-disc pl-4">
-                      {s.bullets.map((b, j) => (
-                        <li key={j}>{b}</li>
-                      ))}
-                    </ul>
-                  )}
+                  <div
+                    ref={(el) => (previewRefs.current[i] = el)}
+                    className="relative w-full overflow-hidden rounded-lg border shadow-sm bg-card"
+                  >
+                    <SlidePreview slide={s} deck={deck} theme={themeSpec} index={i} total={deck.slides.length} />
+                  </div>
                 </div>
               ))}
             </div>
