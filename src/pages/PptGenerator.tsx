@@ -24,6 +24,7 @@ const PptGenerator = () => {
   const [extra, setExtra] = useState("");
   const [theme, setTheme] = useState<keyof typeof THEMES>("midnight");
   const [withImages, setWithImages] = useState(true);
+  const [textLength, setTextLength] = useState(3);
   const [loading, setLoading] = useState(false);
   const [building, setBuilding] = useState(false);
   const [buildingPdf, setBuildingPdf] = useState(false);
