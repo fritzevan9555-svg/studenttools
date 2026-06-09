@@ -233,6 +233,32 @@ const PptGenerator = () => {
                 }}
               />
             </div>
+            <div className="space-y-2 sm:col-span-2 lg:col-span-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="text-len">Text length</Label>
+                <span className="text-xs text-muted-foreground">
+                  {textLength === 1 && "Minimal"}
+                  {textLength === 2 && "Short"}
+                  {textLength === 3 && "Standard"}
+                  {textLength === 4 && "Detailed"}
+                  {textLength === 5 && "Comprehensive"}
+                </span>
+              </div>
+              <input
+                id="text-len"
+                type="range"
+                min={1}
+                max={5}
+                step={1}
+                value={textLength}
+                onChange={(e) => setTextLength(Number(e.target.value))}
+                className="w-full h-2 rounded-lg appearance-none cursor-pointer bg-muted accent-primary"
+              />
+              <div className="flex justify-between text-[10px] text-muted-foreground uppercase tracking-wider">
+                <span>Short</span>
+                <span>Long</span>
+              </div>
+            </div>
             <div className="space-y-2">
               <Label htmlFor="aud">Audience</Label>
               <Input id="aud" value={audience} onChange={(e) => setAudience(e.target.value)} />
