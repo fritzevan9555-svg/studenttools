@@ -1,7 +1,8 @@
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
-const LOVABLE_AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const MODEL = "google/gemini-3-flash-preview";
+const GEMINI_MODEL = "gemini-2.0-flash";
+const GEMINI_URL = (key: string) =>
+  `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`;
 
 interface GenReq {
   topic: string;
@@ -35,9 +36,9 @@ function systemPrompt(req: GenReq) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
-  const apiKey = Deno.env.get("LOVABLE_API_KEY");
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) {
-    return new Response(JSON.stringify({ error: "AI not configured." }), {
+    return new Response(JSON.stringify({ error: "Gemini API key not configured." }), {
       status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
@@ -52,48 +53,37 @@ Deno.serve(async (req) => {
     }
     const numSlides = Math.min(20, Math.max(3, Number(body.numSlides) || 8));
     const opts: GenReq = {
-      topic,
-      numSlides,
-      audience: body.audience,
-      tone: body.tone,
-      language: body.language,
-      extra: body.extra,
+      topic, numSlides,
+      audience: body.audience, tone: body.tone, language: body.language, extra: body.extra,
     };
 
     const userMsg = `Topic: ${topic}\nTotal slides (including title slide): ${numSlides}\nReturn the JSON now.`;
 
-    const upstream = await fetch(LOVABLE_AI_URL, {
+    const upstream = await fetch(GEMINI_URL(apiKey), {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Lovable-API-Key": apiKey },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: "system", content: systemPrompt(opts) },
-          { role: "user", content: userMsg },
-        ],
-        response_format: { type: "json_object" },
+        systemInstruction: { role: "system", parts: [{ text: systemPrompt(opts) }] },
+        contents: [{ role: "user", parts: [{ text: userMsg }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.7 },
       }),
     });
 
     if (upstream.status === 429) {
-      return new Response(JSON.stringify({ error: "Rate limit reached. Try again in a moment." }), {
+      return new Response(JSON.stringify({ error: "Gemini rate limit reached. Try again shortly." }), {
         status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (upstream.status === 402) {
-      return new Response(JSON.stringify({ error: "AI credits exhausted. Add credits in Workspace → Usage." }), {
-        status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
     if (!upstream.ok) {
       const t = await upstream.text();
-      return new Response(JSON.stringify({ error: `AI error (${upstream.status})`, details: t.slice(0, 400) }), {
+      return new Response(JSON.stringify({ error: `Gemini error (${upstream.status})`, details: t.slice(0, 400) }), {
         status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     const data = await upstream.json();
-    let content: string = data?.choices?.[0]?.message?.content ?? "";
+    let content: string =
+      data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") ?? "";
     content = content.replace(/^```[a-zA-Z]*\n?|\n?```$/g, "").trim();
 
     let parsed: unknown;
