@@ -14,6 +14,7 @@ interface GenReq {
   tone?: string;
   language?: string;
   extra?: string;
+  textLength?: number;
 }
 
 function systemPrompt(req: GenReq) {
