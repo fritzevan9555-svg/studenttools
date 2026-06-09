@@ -4,6 +4,7 @@ import { motion, useMotionValue, useSpring, useTransform, useScroll } from "fram
 import {
   ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine,
   Sparkles, TypeIcon, Search, Scissors, Maximize2, Wand2, GraduationCap, Menu, X, Repeat, Film,
+  Presentation,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -518,6 +519,14 @@ const TOOLS = [
     description: "Trim, merge, crop, rotate, change speed, mute, add text & image overlays.",
     long: "A full in-browser video editor powered by ffmpeg.wasm. Cut clips, stitch them together, and overlay captions or logos — your files never leave the device.",
     cta: "Open editor",
+  },
+  {
+    to: "/ppt-generator",
+    icon: Presentation,
+    title: "AI PPT Generator",
+    description: "Describe a topic, get a structured slide deck and download a real .pptx.",
+    long: "Type a topic, pick a theme, and we draft a complete PowerPoint outline with titles, bullets and presenter notes — then export it as a .pptx you can open and edit in PowerPoint, Keynote or Google Slides.",
+    cta: "Open generator",
   },
 ] as const;
 
