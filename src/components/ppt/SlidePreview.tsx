@@ -32,6 +32,7 @@ export const SlidePreview = ({ slide, deck, theme: t, index, total }: Props) => 
         width: 1280, height: 720, background: bg, color: text,
         fontFamily: bodyFont, overflow: "hidden", position: "relative",
         transform: "scale(var(--s, 1))",
+        wordBreak: "break-word", overflowWrap: "anywhere", hyphens: "auto",
       }}
     >
       {children}
