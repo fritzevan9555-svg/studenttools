@@ -4,6 +4,9 @@ const GEMINI_MODEL = "gemini-2.0-flash";
 const GEMINI_URL = (key: string) =>
   `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(key)}`;
 
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_MODEL = "llama-3.3-70b-versatile";
+
 interface GenReq {
   topic: string;
   numSlides?: number;
@@ -33,12 +36,59 @@ function systemPrompt(req: GenReq) {
   ].filter(Boolean).join("\n");
 }
 
+async function callGemini(apiKey: string, sys: string, user: string) {
+  const res = await fetch(GEMINI_URL(apiKey), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { role: "system", parts: [{ text: sys }] },
+      contents: [{ role: "user", parts: [{ text: user }] }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0.7 },
+    }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    return { ok: false as const, status: res.status, text };
+  }
+  const data = await res.json();
+  const content: string =
+    data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") ?? "";
+  return { ok: true as const, content };
+}
+
+async function callGroq(apiKey: string, sys: string, user: string) {
+  const res = await fetch(GROQ_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: GROQ_MODEL,
+      messages: [
+        { role: "system", content: sys },
+        { role: "user", content: user },
+      ],
+      response_format: { type: "json_object" },
+      temperature: 0.7,
+    }),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    return { ok: false as const, status: res.status, text };
+  }
+  const data = await res.json();
+  const content: string = data?.choices?.[0]?.message?.content ?? "";
+  return { ok: true as const, content };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
-  const apiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!apiKey) {
-    return new Response(JSON.stringify({ error: "Gemini API key not configured." }), {
+  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  const groqKey = Deno.env.get("GROQ_API_KEY");
+  if (!geminiKey && !groqKey) {
+    return new Response(JSON.stringify({ error: "No AI API key configured (need GEMINI_API_KEY or GROQ_API_KEY)." }), {
       status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
@@ -57,33 +107,44 @@ Deno.serve(async (req) => {
       audience: body.audience, tone: body.tone, language: body.language, extra: body.extra,
     };
 
+    const sys = systemPrompt(opts);
     const userMsg = `Topic: ${topic}\nTotal slides (including title slide): ${numSlides}\nReturn the JSON now.`;
 
-    const upstream = await fetch(GEMINI_URL(apiKey), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { role: "system", parts: [{ text: systemPrompt(opts) }] },
-        contents: [{ role: "user", parts: [{ text: userMsg }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.7 },
-      }),
-    });
+    let content = "";
+    let provider = "";
+    let lastErr: { status: number; text: string } | null = null;
 
-    if (upstream.status === 429) {
-      return new Response(JSON.stringify({ error: "Gemini rate limit reached. Try again shortly." }), {
-        status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (!upstream.ok) {
-      const t = await upstream.text();
-      return new Response(JSON.stringify({ error: `Gemini error (${upstream.status})`, details: t.slice(0, 400) }), {
-        status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    // Try Gemini first
+    if (geminiKey) {
+      const r = await callGemini(geminiKey, sys, userMsg);
+      if (r.ok) {
+        content = r.content;
+        provider = "gemini";
+      } else {
+        lastErr = { status: r.status, text: r.text };
+        console.log(`Gemini failed (${r.status}), trying Groq fallback...`);
+      }
     }
 
-    const data = await upstream.json();
-    let content: string =
-      data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") ?? "";
+    // Fallback to Groq on any Gemini failure (rate limit, error, etc.)
+    if (!content && groqKey) {
+      const r = await callGroq(groqKey, sys, userMsg);
+      if (r.ok) {
+        content = r.content;
+        provider = "groq";
+      } else {
+        lastErr = { status: r.status, text: r.text };
+      }
+    }
+
+    if (!content) {
+      const status = lastErr?.status === 429 ? 429 : 502;
+      return new Response(JSON.stringify({
+        error: status === 429 ? "All AI providers rate-limited. Try again shortly." : "AI providers failed.",
+        details: lastErr?.text?.slice(0, 400),
+      }), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     content = content.replace(/^```[a-zA-Z]*\n?|\n?```$/g, "").trim();
 
     let parsed: unknown;
@@ -94,7 +155,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    return new Response(JSON.stringify({ deck: parsed }), {
+    return new Response(JSON.stringify({ deck: parsed, provider }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
