@@ -373,7 +373,7 @@ const PptGenerator = () => {
                   </div>
                   <div
                     ref={(el) => (previewRefs.current[i] = el)}
-                    className="relative w-full overflow-hidden rounded-lg border shadow-sm bg-card"
+                    className="relative w-full overflow-hidden rounded-lg border shadow-sm bg-card aspect-[16/9]"
                   >
                     <SlidePreview slide={s} deck={deck} theme={themeSpec} index={i} total={deck.slides.length} />
                   </div>
