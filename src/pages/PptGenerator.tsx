@@ -242,13 +242,15 @@ const PptGenerator = () => {
                   {textLength === 3 && "Standard"}
                   {textLength === 4 && "Detailed"}
                   {textLength === 5 && "Comprehensive"}
+                  {textLength === 6 && "Extensive"}
+                  {textLength === 7 && "Ultra"}
                 </span>
               </div>
               <input
                 id="text-len"
                 type="range"
                 min={1}
-                max={5}
+                max={7}
                 step={1}
                 value={textLength}
                 onChange={(e) => setTextLength(Number(e.target.value))}
