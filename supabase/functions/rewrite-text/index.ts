@@ -1,7 +1,9 @@
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_MODEL = "llama-3.3-70b-versatile";
 const LOVABLE_AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const MODEL = "google/gemini-3-flash-preview";
+const LOVABLE_MODEL = "google/gemini-3-flash-preview";
 const MAX_CHARS = 5000;
 
 type Strength = "light" | "balanced" | "strong";
@@ -95,10 +97,11 @@ function changeLevel(orig: string, rewritten: string): string {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
-  const apiKey = Deno.env.get("LOVABLE_API_KEY");
-  if (!apiKey) {
+  const groqKey = Deno.env.get("GROQ_API_KEY");
+  const lovableKey = Deno.env.get("LOVABLE_API_KEY");
+  if (!groqKey && !lovableKey) {
     return new Response(
-      JSON.stringify({ error: "Rewriter is not configured (missing LOVABLE_API_KEY)." }),
+      JSON.stringify({ error: "Rewriter is not configured (missing GROQ_API_KEY and LOVABLE_API_KEY)." }),
       { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }
@@ -134,52 +137,65 @@ Deno.serve(async (req) => {
     };
 
     const systemPrompt = buildSystemPrompt(opts);
+    const messages = [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: text },
+    ];
 
-    const upstream = await fetch(LOVABLE_AI_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Lovable-API-Key": apiKey,
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: text },
-        ],
-      }),
-    });
+    type Provider = { name: string; url: string; model: string; key: string };
+    const providers: Provider[] = [];
+    if (groqKey) providers.push({ name: "groq", url: GROQ_URL, model: GROQ_MODEL, key: groqKey });
+    if (lovableKey) providers.push({ name: "lovable", url: LOVABLE_AI_URL, model: LOVABLE_MODEL, key: lovableKey });
 
-    if (upstream.status === 429) {
-      return new Response(
-        JSON.stringify({ error: "Rate limit reached. Please wait a moment and try again." }),
-        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-    if (upstream.status === 402) {
-      return new Response(
-        JSON.stringify({ error: "AI credits exhausted. Please add credits in Settings → Workspace → Usage." }),
-        { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-    if (!upstream.ok) {
+    let rewritten = "";
+    let lastError: { status: number; message: string } | null = null;
+
+    for (const p of providers) {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (p.name === "lovable") headers["Lovable-API-Key"] = p.key;
+      else headers["Authorization"] = `Bearer ${p.key}`;
+
+      const upstream = await fetch(p.url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model: p.model,
+          messages,
+          temperature: 0.7,
+        }),
+      });
+
+      if (upstream.ok) {
+        const data = await upstream.json();
+        let out: string = data?.choices?.[0]?.message?.content ?? "";
+        out = out.replace(/^```[a-zA-Z]*\n?|\n?```$/g, "").trim();
+        if (out) {
+          rewritten = out;
+          break;
+        }
+        lastError = { status: 502, message: "Empty response from model." };
+        continue;
+      }
+
       const t = await upstream.text();
-      return new Response(
-        JSON.stringify({ error: `AI gateway error (${upstream.status}).`, details: t.slice(0, 500) }),
-        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+      if (upstream.status === 429) {
+        lastError = { status: 429, message: "Rate limit reached. Trying fallback..." };
+      } else if (upstream.status === 402) {
+        lastError = { status: 402, message: "AI credits exhausted on " + p.name + "." };
+      } else {
+        lastError = { status: 502, message: `${p.name} error (${upstream.status}): ${t.slice(0, 200)}` };
+      }
     }
-
-    const data = await upstream.json();
-    let rewritten: string = data?.choices?.[0]?.message?.content ?? "";
-    rewritten = rewritten.replace(/^```[a-zA-Z]*\n?|\n?```$/g, "").trim();
 
     if (!rewritten) {
+      const status = lastError?.status ?? 502;
+      const msg = lastError?.message ?? "All AI providers failed.";
       return new Response(
-        JSON.stringify({ error: "The model returned an empty response. Please try again." }),
-        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        JSON.stringify({ error: msg }),
+        { status, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
+
 
     return new Response(
       JSON.stringify({
