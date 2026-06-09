@@ -24,6 +24,7 @@ const PptGenerator = () => {
   const [extra, setExtra] = useState("");
   const [theme, setTheme] = useState<keyof typeof THEMES>("midnight");
   const [withImages, setWithImages] = useState(true);
+  const [textLength, setTextLength] = useState(3);
   const [loading, setLoading] = useState(false);
   const [building, setBuilding] = useState(false);
   const [buildingPdf, setBuildingPdf] = useState(false);
@@ -83,7 +84,7 @@ const PptGenerator = () => {
     setDeck(null);
     try {
       const { data, error } = await supabase.functions.invoke("generate-presentation", {
-        body: { topic, numSlides, audience, tone, language, extra },
+        body: { topic, numSlides, audience, tone, language, extra, textLength },
       });
       if (error) throw error;
       const err = (data as { error?: string })?.error;
@@ -231,6 +232,32 @@ const PptGenerator = () => {
                   setNumSlides(Number.isFinite(n) ? Math.max(3, Math.min(20, n)) : 8);
                 }}
               />
+            </div>
+            <div className="space-y-2 sm:col-span-2 lg:col-span-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="text-len">Text length</Label>
+                <span className="text-xs text-muted-foreground">
+                  {textLength === 1 && "Minimal"}
+                  {textLength === 2 && "Short"}
+                  {textLength === 3 && "Standard"}
+                  {textLength === 4 && "Detailed"}
+                  {textLength === 5 && "Comprehensive"}
+                </span>
+              </div>
+              <input
+                id="text-len"
+                type="range"
+                min={1}
+                max={5}
+                step={1}
+                value={textLength}
+                onChange={(e) => setTextLength(Number(e.target.value))}
+                className="w-full h-2 rounded-lg appearance-none cursor-pointer bg-muted accent-primary"
+              />
+              <div className="flex justify-between text-[10px] text-muted-foreground uppercase tracking-wider">
+                <span>Short</span>
+                <span>Long</span>
+              </div>
             </div>
             <div className="space-y-2">
               <Label htmlFor="aud">Audience</Label>
