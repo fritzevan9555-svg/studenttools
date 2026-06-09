@@ -219,8 +219,17 @@ const PptGenerator = () => {
             <div className="space-y-2">
               <Label htmlFor="num">Slides</Label>
               <Input
-                id="num" type="number" min={3} max={20} value={numSlides}
-                onChange={(e) => setNumSlides(Math.max(3, Math.min(20, Number(e.target.value) || 8)))}
+                id="num" type="number" inputMode="numeric" min={3} max={20} value={numSlides}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === "") { setNumSlides("" as unknown as number); return; }
+                  const n = Number(v);
+                  if (!Number.isNaN(n)) setNumSlides(n);
+                }}
+                onBlur={(e) => {
+                  const n = Number(e.target.value);
+                  setNumSlides(Number.isFinite(n) ? Math.max(3, Math.min(20, n)) : 8);
+                }}
               />
             </div>
             <div className="space-y-2">
