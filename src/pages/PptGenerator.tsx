@@ -160,17 +160,20 @@ const PptGenerator = () => {
   // Auto-scale 1280x720 slide previews to fit each card.
   const previewRefs = useRef<Array<HTMLDivElement | null>>([]);
   useEffect(() => {
-    const fit = () => {
-      previewRefs.current.forEach((el) => {
-        if (!el) return;
-        const w = el.clientWidth;
-        el.style.setProperty("--s", String(w / 1280));
-        el.style.height = `${(w * 720) / 1280}px`;
-      });
+    const fit = (el: HTMLDivElement) => {
+      const w = el.clientWidth;
+      if (!w) return;
+      el.style.setProperty("--s", String(w / 1280));
     };
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    const fitAll = () => previewRefs.current.forEach((el) => el && fit(el));
+    fitAll();
+    const ro = new ResizeObserver(() => fitAll());
+    previewRefs.current.forEach((el) => el && ro.observe(el));
+    window.addEventListener("resize", fitAll);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", fitAll);
+    };
   }, [deck, theme]);
 
   return (
