@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { buildPptx, THEMES, type DeckSpec } from "@/lib/pptx-builder";
+import { buildPdfFromDeck } from "@/lib/pdf-deck-builder";
 import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 const PptGenerator = () => {
@@ -21,7 +22,11 @@ const PptGenerator = () => {
   const [theme, setTheme] = useState<keyof typeof THEMES>("midnight");
   const [loading, setLoading] = useState(false);
   const [building, setBuilding] = useState(false);
+  const [buildingPdf, setBuildingPdf] = useState(false);
   const [deck, setDeck] = useState<DeckSpec | null>(null);
+
+  const safeName = (ext: string) =>
+    `${(deck?.title || "presentation").replace(/[^\w\d -]/g, "").slice(0, 60) || "presentation"}.${ext}`;
 
   useEffect(() => {
     document.title = "AI PPT Generator — StudentTools";
@@ -59,23 +64,40 @@ const PptGenerator = () => {
     }
   };
 
+  const triggerDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const download = async () => {
     if (!deck) return;
     setBuilding(true);
     try {
       const blob = await buildPptx(deck, theme);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${(deck.title || "presentation").replace(/[^\w\d -]/g, "").slice(0, 60) || "presentation"}.pptx`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      triggerDownload(blob, safeName("pptx"));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to build .pptx");
     } finally {
       setBuilding(false);
+    }
+  };
+
+  const downloadPdf = async () => {
+    if (!deck) return;
+    setBuildingPdf(true);
+    try {
+      const blob = await buildPdfFromDeck(deck, theme);
+      triggerDownload(blob, safeName("pdf"));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to build PDF");
+    } finally {
+      setBuildingPdf(false);
     }
   };
 
@@ -194,9 +216,14 @@ const PptGenerator = () => {
                 <h2 className="text-xl font-semibold tracking-tight">{deck.title}</h2>
                 {deck.subtitle && <p className="text-muted-foreground text-sm">{deck.subtitle}</p>}
               </div>
-              <Button onClick={download} disabled={building} variant="gold" size="lg">
-                {building ? <><Loader2 className="w-4 h-4 animate-spin" /> Building .pptx…</> : <><Download className="w-4 h-4" /> Download .pptx</>}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={download} disabled={building || buildingPdf} variant="gold" size="lg">
+                  {building ? <><Loader2 className="w-4 h-4 animate-spin" /> Building .pptx…</> : <><Download className="w-4 h-4" /> Download .pptx</>}
+                </Button>
+                <Button onClick={downloadPdf} disabled={building || buildingPdf} variant="outline" size="lg">
+                  {buildingPdf ? <><Loader2 className="w-4 h-4 animate-spin" /> Building PDF…</> : <><FileDown className="w-4 h-4" /> Download as PDF</>}
+                </Button>
+              </div>
             </div>
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
