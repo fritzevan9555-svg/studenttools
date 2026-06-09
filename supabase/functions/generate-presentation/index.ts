@@ -17,6 +17,18 @@ interface GenReq {
   textLength?: number;
 }
 
+function lengthRules(level: number) {
+  const l = Math.min(5, Math.max(1, Math.round(level || 3)));
+  const rules: Record<number, string> = {
+    1: "Text must be MINIMAL.\n- 'bullets': 3-4 ultra-short bullets, each 1-5 words (fragments / headlines only).\n- 'two-column': 2 bullets per column, 2-4 words each.\n- 'image': 1 short sentence body (≤ 8 words).\n- 'stat': label ≤ 4 words.\n- 'quote': quote ≤ 10 words.",
+    2: "Text must be SHORT.\n- 'bullets': 3-4 bullets, each 5-10 words.\n- 'two-column': 2-3 bullets per column, 5-10 words each.\n- 'image': 1 sentence body (≤ 15 words). Optional 2 short bullets.\n- 'stat': label ≤ 8 words.\n- 'quote': quote ≤ 20 words.",
+    3: "Text must be STANDARD.\n- 'bullets': 3-5 concise bullets, each ≤ 14 words, no trailing period.\n- 'two-column': 2-4 bullets per column, ≤ 14 words each.\n- 'image': 1-2 sentence body. Optional 2-3 bullets.\n- 'stat': label is a short description.\n- 'quote': a real or plausible quote, ≤ 40 words.",
+    4: "Text must be DETAILED.\n- 'bullets': 4-5 bullets, each 15-25 words, full sentences.\n- 'two-column': 3-4 bullets per column, 15-25 words each.\n- 'image': 2-3 sentence body. 3 bullets if present.\n- 'stat': label is a descriptive sentence (≤ 20 words).\n- 'quote': quote ≤ 60 words.",
+    5: "Text must be COMPREHENSIVE.\n- 'bullets': 4-6 bullets, each 25-40 words, rich detail with examples/data.\n- 'two-column': 4-5 bullets per column, 25-40 words each.\n- 'image': 3-4 sentence body. 3-4 bullets if present.\n- 'stat': label is a full sentence with context (≤ 30 words).\n- 'quote': quote ≤ 80 words.",
+  };
+  return rules[l];
+}
+
 function systemPrompt(req: GenReq) {
   return [
     "You are an expert presentation designer (think Gamma / Tome quality).",
@@ -43,11 +55,9 @@ function systemPrompt(req: GenReq) {
     "Rules:",
     "- First slide must be layout='title' (use title + subtitle).",
     "- Vary layouts across the deck: mix bullets, two-column, stat, quote, and image slides. Don't make every slide bullets.",
-    "- For 'bullets': 3-5 concise bullets, each ≤ 14 words, no trailing period, no markdown.",
-    "- For 'two-column': two columns, each with a short heading and 2-4 bullets.",
-    "- For 'stat': 2 or 3 punchy data points. Value is the big number/figure; label is a short description.",
-    "- For 'quote': a real or plausible quote relevant to the topic, with an attributed author.",
-    "- For 'image': a vivid hero image + 1-2 sentence body. Optional 2-3 bullets.",
+    lengthRules(req.textLength || 3),
+    "- For 'stat': 2 or 3 punchy data points. Value is the big number/figure; label follows the text-length rule above.",
+    "- For 'image': a vivid hero image + body text that follows the text-length rule above. Optional bullets also follow the rule.",
     "- 'imagePrompt' is REQUIRED on every slide: cinematic, photo-realistic, no text in image, describing a scene that visually represents the slide.",
     "- Only include the fields needed for the chosen layout (plus title, layout, imagePrompt, notes).",
     `- Audience: ${req.audience || "general"}. Tone: ${req.tone || "professional"}. Language: ${req.language || "English"}.`,
