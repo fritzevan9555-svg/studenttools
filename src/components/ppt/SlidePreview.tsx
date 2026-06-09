@@ -84,16 +84,20 @@ export const SlidePreview = ({ slide, deck, theme: t, index, total }: Props) => 
           <div className="mt-2" style={{ height: 5, width: 120, background: accent }} />
         </div>
         <div className="absolute left-[60px] right-[60px] top-[180px] bottom-[80px] grid grid-cols-2 gap-6">
-          {cols.map((c, i) => (
-            <div key={i} className="rounded-md p-6" style={{ background: surface }}>
-              <div style={{ fontFamily: titleFont, fontSize: 26, fontWeight: 700, color: accent }}>{c.heading}</div>
-              <ul className="mt-3 space-y-2" style={{ fontSize: 22, lineHeight: 1.4 }}>
-                {(c.bullets || []).map((b, j) => (
-                  <li key={j} className="flex gap-2"><span style={{ color: accent }}>●</span><span>{b}</span></li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          {cols.map((c, i) => {
+            const chars = (c.bullets || []).reduce((n, b) => n + b.length, 0);
+            const fs = chars > 700 ? 14 : chars > 450 ? 17 : chars > 250 ? 19 : 22;
+            return (
+              <div key={i} className="rounded-md p-6 overflow-hidden" style={{ background: surface }}>
+                <div style={{ fontFamily: titleFont, fontSize: 26, fontWeight: 700, color: accent }}>{c.heading}</div>
+                <ul className="mt-3 space-y-2" style={{ fontSize: fs, lineHeight: 1.4 }}>
+                  {(c.bullets || []).map((b, j) => (
+                    <li key={j} className="flex gap-2"><span style={{ color: accent, flexShrink: 0 }}>●</span><span>{b}</span></li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
         </div>
         <Footer />
       </Frame>
