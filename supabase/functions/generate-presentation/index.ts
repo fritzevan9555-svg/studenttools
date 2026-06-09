@@ -18,13 +18,15 @@ interface GenReq {
 }
 
 function lengthRules(level: number) {
-  const l = Math.min(5, Math.max(1, Math.round(level || 3)));
+  const l = Math.min(7, Math.max(1, Math.round(level || 4)));
   const rules: Record<number, string> = {
     1: "Text must be MINIMAL.\n- 'bullets': 3-4 ultra-short bullets, each 1-5 words (fragments / headlines only).\n- 'two-column': 2 bullets per column, 2-4 words each.\n- 'image': 1 short sentence body (≤ 8 words).\n- 'stat': label ≤ 4 words.\n- 'quote': quote ≤ 10 words.",
     2: "Text must be SHORT.\n- 'bullets': 3-4 bullets, each 5-10 words.\n- 'two-column': 2-3 bullets per column, 5-10 words each.\n- 'image': 1 sentence body (≤ 15 words). Optional 2 short bullets.\n- 'stat': label ≤ 8 words.\n- 'quote': quote ≤ 20 words.",
     3: "Text must be STANDARD.\n- 'bullets': 3-5 concise bullets, each ≤ 14 words, no trailing period.\n- 'two-column': 2-4 bullets per column, ≤ 14 words each.\n- 'image': 1-2 sentence body. Optional 2-3 bullets.\n- 'stat': label is a short description.\n- 'quote': a real or plausible quote, ≤ 40 words.",
     4: "Text must be DETAILED.\n- 'bullets': 4-5 bullets, each 15-25 words, full sentences.\n- 'two-column': 3-4 bullets per column, 15-25 words each.\n- 'image': 2-3 sentence body. 3 bullets if present.\n- 'stat': label is a descriptive sentence (≤ 20 words).\n- 'quote': quote ≤ 60 words.",
     5: "Text must be COMPREHENSIVE.\n- 'bullets': 4-6 bullets, each 25-40 words, rich detail with examples/data.\n- 'two-column': 4-5 bullets per column, 25-40 words each.\n- 'image': 3-4 sentence body. 3-4 bullets if present.\n- 'stat': label is a full sentence with context (≤ 30 words).\n- 'quote': quote ≤ 80 words.",
+    6: "Text must be EXTENSIVE.\n- 'bullets': 5-7 bullets, each 40-70 words, deep analysis with examples, data, and context.\n- 'two-column': 5-6 bullets per column, 40-70 words each.\n- 'image': 4-6 sentence body. 4-5 bullets if present.\n- 'stat': label is a detailed sentence with context (≤ 50 words).\n- 'quote': quote ≤ 120 words.",
+    7: "Text must be ULTRA (100+ words per slide).\n- 'bullets': 5-8 bullets, each 60-120 words, full paragraphs with data, examples, and thorough explanation.\n- 'two-column': 5-7 bullets per column, 60-120 words each.\n- 'image': 6-10 sentence body (a full paragraph). 5-6 bullets if present.\n- 'stat': label is a full paragraph with context (≤ 80 words).\n- 'quote': quote ≤ 200 words.",
   };
   return rules[l];
 }
@@ -134,6 +136,7 @@ Deno.serve(async (req) => {
     const opts: GenReq = {
       topic, numSlides,
       audience: body.audience, tone: body.tone, language: body.language, extra: body.extra,
+      textLength: body.textLength,
     };
 
     const sys = systemPrompt(opts);

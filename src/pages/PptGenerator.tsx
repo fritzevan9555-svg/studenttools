@@ -24,7 +24,7 @@ const PptGenerator = () => {
   const [extra, setExtra] = useState("");
   const [theme, setTheme] = useState<keyof typeof THEMES>("midnight");
   const [withImages, setWithImages] = useState(true);
-  const [textLength, setTextLength] = useState(3);
+  const [textLength, setTextLength] = useState(4);
   const [loading, setLoading] = useState(false);
   const [building, setBuilding] = useState(false);
   const [buildingPdf, setBuildingPdf] = useState(false);
@@ -242,13 +242,15 @@ const PptGenerator = () => {
                   {textLength === 3 && "Standard"}
                   {textLength === 4 && "Detailed"}
                   {textLength === 5 && "Comprehensive"}
+                  {textLength === 6 && "Extensive"}
+                  {textLength === 7 && "Ultra"}
                 </span>
               </div>
               <input
                 id="text-len"
                 type="range"
                 min={1}
-                max={5}
+                max={7}
                 step={1}
                 value={textLength}
                 onChange={(e) => setTextLength(Number(e.target.value))}
