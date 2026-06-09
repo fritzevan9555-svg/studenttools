@@ -84,7 +84,7 @@ const PptGenerator = () => {
     setDeck(null);
     try {
       const { data, error } = await supabase.functions.invoke("generate-presentation", {
-        body: { topic, numSlides, audience, tone, language, extra },
+        body: { topic, numSlides, audience, tone, language, extra, textLength },
       });
       if (error) throw error;
       const err = (data as { error?: string })?.error;
