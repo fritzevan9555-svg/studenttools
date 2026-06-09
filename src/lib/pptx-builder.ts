@@ -122,6 +122,12 @@ export async function buildPptx(deck: DeckSpec, themeKey: keyof typeof THEMES = 
     if (s.notes) slide.addNotes(s.notes);
   });
 
-  const blob = (await pres.write({ outputType: "blob" })) as Blob;
-  return blob;
+  const raw = (await pres.write({ outputType: "blob" })) as Blob;
+  // Re-wrap with the correct Office MIME type. pptxgenjs returns the blob as
+  // application/zip, which causes Android file managers (e.g. Samsung My Files)
+  // to treat the .pptx as a browsable ZIP archive instead of a presentation.
+  const buf = await raw.arrayBuffer();
+  return new Blob([buf], {
+    type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  });
 }
