@@ -174,7 +174,16 @@ export const SlidePreview = ({ slide, deck, theme: t, index, total }: Props) => 
     );
   }
 
-  // bullets (default)
+  // bullets (default) — dynamic font sizing based on content volume
+  const bullets = (slide.bullets || []).filter(Boolean);
+  const totalChars = bullets.reduce((n, b) => n + b.length, 0);
+  // Available area ~ 1148 x 460 px. Rough capacity scales with font^2.
+  const bulletFs = totalChars > 1400 ? 16
+    : totalChars > 900 ? 19
+    : totalChars > 600 ? 22
+    : totalChars > 350 ? 25
+    : 28;
+  const bulletGap = totalChars > 900 ? 8 : totalChars > 500 ? 12 : 16;
   return (
     <Frame>
       <div className="absolute left-0 top-0 h-full" style={{ width: 14, background: accent }} />
@@ -182,9 +191,12 @@ export const SlidePreview = ({ slide, deck, theme: t, index, total }: Props) => 
         <div style={{ fontFamily: titleFont, fontSize: 48, fontWeight: 700, lineHeight: 1.1 }}>{slide.title}</div>
         <div className="mt-2" style={{ height: 5, width: 120, background: accent }} />
       </div>
-      <ul className="absolute left-[72px] right-[60px] top-[180px] bottom-[80px] space-y-4" style={{ fontSize: 26, lineHeight: 1.35 }}>
-        {(slide.bullets || []).map((b, j) => (
-          <li key={j} className="flex gap-3"><span style={{ color: accent }}>●</span><span>{b}</span></li>
+      <ul
+        className="absolute left-[72px] right-[60px] top-[180px] bottom-[80px] overflow-hidden"
+        style={{ fontSize: bulletFs, lineHeight: 1.35, display: "flex", flexDirection: "column", gap: bulletGap }}
+      >
+        {bullets.map((b, j) => (
+          <li key={j} className="flex gap-3"><span style={{ color: accent, flexShrink: 0 }}>●</span><span>{b}</span></li>
         ))}
       </ul>
       <Footer />
