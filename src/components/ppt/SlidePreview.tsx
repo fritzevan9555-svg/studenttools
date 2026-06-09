@@ -24,13 +24,14 @@ export const SlidePreview = ({ slide, deck, theme: t, index, total }: Props) => 
   const bodyFont = `'${t.bodyFont}', sans-serif`;
 
   // The slide is rendered at a fixed 1280x720 in absolute units; the parent
-  // (.slide-frame) scales it down with CSS transform so it fits the card.
+  // (.slide-frame) sets `--s` and we scale via CSS transform from top-left.
   const Frame = ({ children }: { children: React.ReactNode }) => (
     <div
-      className="absolute inset-0 origin-top-left"
+      className="origin-top-left"
       style={{
         width: 1280, height: 720, background: bg, color: text,
-        fontFamily: bodyFont, overflow: "hidden",
+        fontFamily: bodyFont, overflow: "hidden", position: "relative",
+        transform: "scale(var(--s, 1))",
       }}
     >
       {children}
