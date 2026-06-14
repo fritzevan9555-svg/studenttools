@@ -70,6 +70,7 @@
     "date-fns": "^3.6.0",
     "embla-carousel-react": "^8.6.0",
     "framer-motion": "^12.40.0",
+    "heic2any": "^0.0.4",
     "input-otp": "^1.4.2",
     "jspdf": "^4.2.1",
     "jszip": "^3.10.1",
@@ -93,6 +94,7 @@
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
     "upscaler": "^1.0.0",
+    "utif": "^3.1.0",
     "vaul": "^0.9.9",
     "zod": "^3.25.76"
   },
