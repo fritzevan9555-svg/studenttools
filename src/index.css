@@ -4,78 +4,80 @@
 
 @layer base {
   :root {
-    /* StudentTools palette: warm ivory, deep charcoal, champagne gold */
-    --background: 36 30% 97%;
-    --foreground: 220 18% 12%;
+    /* Logo Outro — dark cosmic + purple glow. From nexu-io/html-anything frame-logo-outro. */
+    --background: 240 16% 5%;            /* #08090c */
+    --foreground: 240 14% 96%;           /* #f5f5f7 */
 
-    --card: 0 0% 100%;
-    --card-foreground: 220 18% 12%;
+    --card: 240 18% 8%;                  /* slightly lifted surface */
+    --card-foreground: 240 14% 96%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 220 18% 12%;
+    --popover: 240 18% 7%;
+    --popover-foreground: 240 14% 96%;
 
-    --primary: 220 22% 10%;
-    --primary-foreground: 38 40% 96%;
-    --primary-glow: 38 70% 62%;
+    /* Primary = violet glow #7c5cff */
+    --primary: 252 100% 68%;
+    --primary-foreground: 240 14% 98%;
+    --primary-glow: 252 100% 78%;
 
-    --secondary: 36 22% 94%;
-    --secondary-foreground: 220 18% 14%;
+    --secondary: 240 14% 12%;
+    --secondary-foreground: 240 14% 92%;
 
-    --muted: 36 18% 93%;
-    --muted-foreground: 220 10% 38%;
+    --muted: 240 14% 11%;
+    --muted-foreground: 240 8% 64%;
 
-    --accent: 38 60% 55%;
-    --accent-foreground: 220 18% 10%;
+    --accent: 252 100% 68%;
+    --accent-foreground: 240 14% 98%;
 
-    --success: 152 50% 38%;
-    --success-foreground: 0 0% 100%;
+    --success: 152 60% 50%;
+    --success-foreground: 240 16% 5%;
 
-    --destructive: 0 70% 50%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 0 80% 60%;
+    --destructive-foreground: 240 14% 98%;
 
-    --border: 36 18% 86%;
-    --input: 36 18% 86%;
-    --ring: 38 60% 55%;
+    --border: 240 14% 16%;
+    --input: 240 14% 14%;
+    --ring: 252 100% 68%;
 
     --radius: 1.25rem;
 
-    --gradient-primary: linear-gradient(135deg, hsl(38 70% 72%) 0%, hsl(38 55% 52%) 50%, hsl(34 45% 36%) 100%);
-    --gradient-gold: linear-gradient(135deg, hsl(44 80% 78%), hsl(38 65% 58%), hsl(32 55% 42%));
-    --gradient-bg: radial-gradient(1200px 600px at 50% -10%, hsl(38 60% 88% / 0.55), transparent 60%),
-                   radial-gradient(900px 500px at 90% 10%, hsl(220 50% 90% / 0.45), transparent 60%),
-                   radial-gradient(700px 500px at 0% 80%, hsl(38 60% 90% / 0.5), transparent 60%),
-                   linear-gradient(180deg, hsl(36 30% 97%), hsl(36 24% 95%));
-    --gradient-dark: linear-gradient(135deg, hsl(220 22% 8%) 0%, hsl(220 18% 14%) 100%);
-    --gradient-hero: linear-gradient(135deg, hsl(220 22% 10%) 0%, hsl(220 25% 16%) 40%, hsl(38 40% 30%) 100%);
+    --gradient-primary: linear-gradient(135deg, hsl(252 100% 78%) 0%, hsl(252 100% 68%) 50%, hsl(258 80% 50%) 100%);
+    --gradient-gold: linear-gradient(135deg, hsl(252 100% 80%), hsl(252 100% 68%), hsl(280 70% 55%));
+    --gradient-bg: radial-gradient(1200px 700px at 50% 35%, hsl(252 60% 18% / 0.85), transparent 65%),
+                   radial-gradient(900px 500px at 90% 10%, hsl(258 70% 22% / 0.55), transparent 60%),
+                   radial-gradient(700px 500px at 0% 80%, hsl(252 70% 18% / 0.5), transparent 60%),
+                   linear-gradient(180deg, hsl(240 18% 7%), hsl(240 20% 4%));
+    --gradient-dark: linear-gradient(135deg, hsl(240 22% 6%) 0%, hsl(240 18% 10%) 100%);
+    --gradient-hero: linear-gradient(135deg, hsl(240 22% 6%) 0%, hsl(252 50% 14%) 50%, hsl(258 80% 28%) 100%);
 
-    --shadow-luxury: 0 30px 80px -30px hsl(220 30% 10% / 0.35), 0 10px 30px -15px hsl(38 30% 30% / 0.12);
-    --shadow-card: 0 14px 50px -20px hsl(220 30% 10% / 0.18);
-    --shadow-glow: 0 0 60px hsl(38 70% 60% / 0.45);
-    --shadow-soft: 0 2px 14px -4px hsl(220 30% 10% / 0.1);
+    --shadow-luxury: 0 30px 90px -30px hsl(252 100% 50% / 0.45), 0 10px 30px -15px hsl(252 60% 30% / 0.35);
+    --shadow-card: 0 14px 50px -20px hsl(240 60% 2% / 0.6);
+    --shadow-glow: 0 0 60px hsl(252 100% 68% / 0.55);
+    --shadow-soft: 0 2px 14px -4px hsl(240 60% 2% / 0.5);
   }
 
   .dark {
-    --background: 220 25% 6%;
-    --foreground: 36 30% 94%;
-    --card: 220 22% 9%;
-    --card-foreground: 36 30% 94%;
-    --popover: 220 22% 9%;
-    --popover-foreground: 36 30% 94%;
-    --primary: 38 70% 68%;
-    --primary-foreground: 220 22% 8%;
-    --primary-glow: 38 80% 75%;
-    --secondary: 220 18% 13%;
-    --secondary-foreground: 36 30% 94%;
-    --muted: 220 18% 13%;
-    --muted-foreground: 36 12% 65%;
-    --accent: 38 65% 60%;
-    --accent-foreground: 220 22% 8%;
-    --border: 220 18% 18%;
-    --input: 220 18% 18%;
-    --ring: 38 65% 60%;
-    --gradient-bg: radial-gradient(1200px 600px at 50% -10%, hsl(38 50% 20% / 0.35), transparent 60%),
-                   radial-gradient(800px 500px at 90% 10%, hsl(220 60% 25% / 0.3), transparent 60%),
-                   linear-gradient(180deg, hsl(220 25% 6%), hsl(220 22% 4%));
+    /* Mirror :root — site is cosmic-dark by default. */
+    --background: 240 16% 5%;
+    --foreground: 240 14% 96%;
+    --card: 240 18% 8%;
+    --card-foreground: 240 14% 96%;
+    --popover: 240 18% 7%;
+    --popover-foreground: 240 14% 96%;
+    --primary: 252 100% 68%;
+    --primary-foreground: 240 14% 98%;
+    --primary-glow: 252 100% 78%;
+    --secondary: 240 14% 12%;
+    --secondary-foreground: 240 14% 92%;
+    --muted: 240 14% 11%;
+    --muted-foreground: 240 8% 64%;
+    --accent: 252 100% 68%;
+    --accent-foreground: 240 14% 98%;
+    --border: 240 14% 16%;
+    --input: 240 14% 14%;
+    --ring: 252 100% 68%;
+    --gradient-bg: radial-gradient(1200px 700px at 50% 35%, hsl(252 60% 18% / 0.85), transparent 65%),
+                   radial-gradient(900px 500px at 90% 10%, hsl(258 70% 22% / 0.55), transparent 60%),
+                   linear-gradient(180deg, hsl(240 18% 7%), hsl(240 20% 4%));
   }
 }
 
@@ -85,16 +87,19 @@
   body {
     @apply text-foreground antialiased;
     background: var(--gradient-bg);
+    background-attachment: fixed;
     min-height: 100vh;
-    font-family: 'Inter', system-ui, sans-serif;
+    font-family: 'Inter Tight', 'Inter', system-ui, sans-serif;
     font-feature-settings: "ss01", "cv11";
+    color-scheme: dark;
   }
   h1, h2, h3, h4 {
-    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-family: 'Inter Tight', 'Space Grotesk', 'Inter', sans-serif;
     letter-spacing: -0.025em;
-    font-weight: 600;
+    font-weight: 700;
   }
   .font-serif { font-family: 'Cormorant Garamond', Georgia, serif; }
+  .font-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
 }
 
 @layer utilities {
