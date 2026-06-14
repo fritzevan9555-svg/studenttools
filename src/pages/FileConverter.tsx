@@ -97,49 +97,140 @@ const MAX_BYTES = 200 * 1024 * 1024; // 200 MB
 // -----------------------------------------------------------------------------
 // Image conversion via canvas
 // -----------------------------------------------------------------------------
-async function convertImage(
-  file: File,
-  target: string,
-  onProgress: (p: number) => void,
-  onStep: (s: Step) => void,
-): Promise<Blob> {
-  const url = URL.createObjectURL(file);
+async function decodeToCanvas(file: File): Promise<HTMLCanvasElement> {
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  // HEIC/HEIF — decode via heic2any to a JPEG blob, then draw to canvas
+  if (ext === "heic" || ext === "heif" || file.type === "image/heic" || file.type === "image/heif") {
+    const heic2any = (await import("heic2any")).default;
+    const out = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.95 });
+    const blob = Array.isArray(out) ? out[0] : out;
+    return await blobToCanvas(blob);
+  }
+  // TIFF — decode via UTIF
+  if (ext === "tif" || ext === "tiff" || file.type === "image/tiff") {
+    const UTIF = (await import("utif")).default;
+    const buf = await file.arrayBuffer();
+    const ifds = UTIF.decode(buf);
+    if (!ifds.length) throw new Error("Empty TIFF");
+    UTIF.decodeImage(buf, ifds[0]);
+    const rgba = UTIF.toRGBA8(ifds[0]);
+    const canvas = document.createElement("canvas");
+    canvas.width = ifds[0].width;
+    canvas.height = ifds[0].height;
+    const ctx = canvas.getContext("2d")!;
+    const imgData = new ImageData(new Uint8ClampedArray(rgba), canvas.width, canvas.height);
+    ctx.putImageData(imgData, 0, 0);
+    return canvas;
+  }
+  return await blobToCanvas(file);
+}
+
+async function blobToCanvas(blob: Blob): Promise<HTMLCanvasElement> {
+  const url = URL.createObjectURL(blob);
   try {
-    onStep("decoding");
-    onProgress(15);
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const i = new Image();
       i.onload = () => resolve(i);
       i.onerror = () => reject(new Error("Could not decode image"));
       i.src = url;
     });
-    onStep("converting");
-    onProgress(45);
     const canvas = document.createElement("canvas");
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas unavailable");
-    if (target === "jpeg" || target === "bmp") {
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-    ctx.drawImage(img, 0, 0);
-    onStep("encoding");
-    onProgress(75);
-    const mime = MIME_FOR[target];
-    const blob: Blob = await new Promise((resolve, reject) =>
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error(`Encode to ${target} failed`))),
-        mime,
-        target === "jpeg" || target === "webp" ? 0.92 : undefined,
-      ),
-    );
-    onProgress(100);
-    return blob;
+    canvas.getContext("2d")!.drawImage(img, 0, 0);
+    return canvas;
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+async function encodeCanvas(canvas: HTMLCanvasElement, target: string): Promise<Blob> {
+  // TIFF — encode via UTIF
+  if (target === "tiff") {
+    const UTIF = (await import("utif")).default;
+    const ctx = canvas.getContext("2d")!;
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const tiff = UTIF.encodeImage(data.buffer, canvas.width, canvas.height);
+    return new Blob([tiff], { type: "image/tiff" });
+  }
+  // ICO — wrap a (resized) PNG inside an ICO container (works in all modern OSes)
+  if (target === "ico") {
+    const size = Math.min(256, Math.max(canvas.width, canvas.height));
+    const tmp = document.createElement("canvas");
+    tmp.width = size;
+    tmp.height = size;
+    const tctx = tmp.getContext("2d")!;
+    tctx.drawImage(canvas, 0, 0, size, size);
+    const pngBlob: Blob = await new Promise((res, rej) =>
+      tmp.toBlob((b) => (b ? res(b) : rej(new Error("PNG encode failed"))), "image/png"),
+    );
+    const pngBuf = new Uint8Array(await pngBlob.arrayBuffer());
+    return new Blob([buildIco(pngBuf, size)], { type: "image/x-icon" });
+  }
+  // Standard canvas encode for png/jpeg/webp/bmp/gif/avif
+  const mime = MIME_FOR[target];
+  const quality = target === "jpeg" || target === "webp" || target === "avif" ? 0.92 : undefined;
+  const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, mime, quality));
+  if (!blob || blob.size === 0) {
+    throw new Error(`Your browser cannot encode ${target.toUpperCase()}. Try PNG or WebP.`);
+  }
+  // Some browsers silently fall back to PNG when an unsupported type is requested — detect it.
+  if (target !== "png" && blob.type === "image/png") {
+    throw new Error(`${target.toUpperCase()} encoding isn't supported in this browser. Try PNG or WebP.`);
+  }
+  return blob;
+}
+
+function buildIco(png: Uint8Array, size: number): Uint8Array {
+  // ICONDIR (6) + ICONDIRENTRY (16) + PNG data
+  const out = new Uint8Array(22 + png.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint16(0, 0, true);            // reserved
+  dv.setUint16(2, 1, true);            // type: 1 = ICO
+  dv.setUint16(4, 1, true);            // image count
+  out[6] = size >= 256 ? 0 : size;     // width (0 = 256)
+  out[7] = size >= 256 ? 0 : size;     // height
+  out[8] = 0;                          // color palette
+  out[9] = 0;                          // reserved
+  dv.setUint16(10, 1, true);           // color planes
+  dv.setUint16(12, 32, true);          // bits per pixel
+  dv.setUint32(14, png.length, true);  // size of image data
+  dv.setUint32(18, 22, true);          // offset to image data
+  out.set(png, 22);
+  return out;
+}
+
+async function convertImage(
+  file: File,
+  target: string,
+  onProgress: (p: number) => void,
+  onStep: (s: Step) => void,
+): Promise<Blob> {
+  onStep("decoding");
+  onProgress(15);
+  const canvas = await decodeToCanvas(file);
+  onStep("converting");
+  onProgress(45);
+  // For JPEG/BMP, fill white background so transparency doesn't go black.
+  if (target === "jpeg" || target === "bmp") {
+    const flat = document.createElement("canvas");
+    flat.width = canvas.width;
+    flat.height = canvas.height;
+    const fctx = flat.getContext("2d")!;
+    fctx.fillStyle = "#ffffff";
+    fctx.fillRect(0, 0, flat.width, flat.height);
+    fctx.drawImage(canvas, 0, 0);
+    onStep("encoding");
+    onProgress(75);
+    const blob = await encodeCanvas(flat, target);
+    onProgress(100);
+    return blob;
+  }
+  onStep("encoding");
+  onProgress(75);
+  const blob = await encodeCanvas(canvas, target);
+  onProgress(100);
+  return blob;
 }
 
 // -----------------------------------------------------------------------------
