@@ -847,7 +847,8 @@ const FileConverter = () => {
       }
       const url = URL.createObjectURL(blob);
       const base = job.file.name.replace(/\.[^.]+$/, "");
-      const resultName = `${base}.${job.target}`;
+      const ext2 = job.target === "extract" ? "zip" : job.target;
+      const resultName = `${base}.${ext2}`;
       updateJob(job.id, {
         status: "done",
         progress: 100,
