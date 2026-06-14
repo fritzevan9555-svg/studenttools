@@ -793,7 +793,10 @@ const FileConverter = () => {
         cat === "image" ? "png" :
         cat === "audio" ? "mp3" :
         cat === "video" ? "mp4" :
-        "txt";
+        cat === "spreadsheet" ? "csv" :
+        cat === "data" ? "json" :
+        cat === "archive" ? (f.name.toLowerCase().endsWith(".zip") ? "extract" : "zip") :
+        "pdf";
       next.push({
         id: newId(),
         file: f,
