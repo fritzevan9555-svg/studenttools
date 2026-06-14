@@ -77,6 +77,12 @@ const Home = () => {
 
   return (
     <div className="min-h-screen relative overflow-x-clip">
+      {/* html-anything logo-outro ribbon */}
+      <div
+        aria-hidden
+        className="fixed top-0 inset-x-0 h-[3px] z-[70]"
+        style={{ background: "linear-gradient(90deg, transparent, #7c5cff 30%, #7c5cff 70%, transparent)" }}
+      />
       {/* Cursor glow (desktop only) */}
       <motion.div
         aria-hidden
@@ -527,6 +533,14 @@ const TOOLS = [
     description: "Describe a topic, get a structured slide deck and download a real .pptx.",
     long: "Type a topic, pick a theme, and we draft a complete PowerPoint outline with titles, bullets and presenter notes — then export it as a .pptx you can open and edit in PowerPoint, Keynote or Google Slides.",
     cta: "Open generator",
+  },
+  {
+    to: "/html-designer",
+    icon: Sparkles,
+    title: "HTML Designer",
+    description: "World-class HTML templates — Swiss decks, parchment docs, glitch frames, social cards.",
+    long: "Pick from 8 hand-crafted templates inspired by html-anything: Swiss International decks, Kami parchment editorial docs, cinematic logo outros, glitch hero frames and Xiaohongshu/Twitter card sets. Fill a few fields, download as HTML or PNG — fully styled and ready to share.",
+    cta: "Open designer",
   },
 ] as const;
 
