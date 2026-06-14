@@ -17,6 +17,7 @@ import ParaphraserHumanizer from "./pages/ParaphraserHumanizer.tsx";
 import FileConverter from "./pages/FileConverter.tsx";
 import VideoEditor from "./pages/VideoEditor.tsx";
 import PptGenerator from "./pages/PptGenerator.tsx";
+import HtmlDesigner from "./pages/HtmlDesigner.tsx";
 import { AdsterraSocialBar } from "./components/ads/AdsterraSocialBar";
 
 const queryClient = new QueryClient();
@@ -45,6 +46,7 @@ const App = () => (
           <Route path="/file-converter" element={<FileConverter />} />
           <Route path="/video-editor" element={<VideoEditor />} />
           <Route path="/ppt-generator" element={<PptGenerator />} />
+          <Route path="/html-designer" element={<HtmlDesigner />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
