@@ -45,10 +45,10 @@ const STEPS_FOR: Record<Category, Step[]> = {
   document: ["reading", "encoding"],
 };
 
-const IMAGE_TARGETS = ["png", "jpeg", "webp", "bmp"] as const;
+const IMAGE_TARGETS = ["png", "jpeg", "webp", "bmp", "gif", "avif", "tiff", "ico"] as const;
 const AUDIO_TARGETS = ["mp3", "wav", "ogg", "flac", "m4a", "aac"] as const;
 const VIDEO_TARGETS = ["mp4", "webm", "mov", "gif"] as const;
-const DOC_TARGETS = ["txt", "html", "md"] as const;
+const DOC_TARGETS = ["txt", "html", "md", "pdf"] as const;
 
 const TARGETS: Record<Category, readonly string[]> = {
   image: IMAGE_TARGETS,
@@ -67,7 +67,11 @@ const CATEGORY_ICON: Record<Category, typeof ImageIcon> = {
 const categorize = (file: File): Category | null => {
   const mime = file.type.toLowerCase();
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  if (mime.startsWith("image/") || ["png", "jpg", "jpeg", "webp", "bmp", "gif", "avif"].includes(ext)) return "image";
+  if (
+    mime.startsWith("image/") ||
+    ["png", "jpg", "jpeg", "webp", "bmp", "gif", "avif", "tif", "tiff", "heic", "heif", "ico"].includes(ext)
+  )
+    return "image";
   if (mime.startsWith("audio/") || ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"].includes(ext)) return "audio";
   if (mime.startsWith("video/") || ["mp4", "webm", "mov", "mkv", "avi"].includes(ext)) return "video";
   if (
@@ -82,9 +86,10 @@ const categorize = (file: File): Category | null => {
 
 const MIME_FOR: Record<string, string> = {
   png: "image/png", jpeg: "image/jpeg", jpg: "image/jpeg", webp: "image/webp", bmp: "image/bmp",
+  gif: "image/gif", avif: "image/avif", tiff: "image/tiff", ico: "image/x-icon",
   mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", flac: "audio/flac", m4a: "audio/mp4", aac: "audio/aac",
-  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", gif: "image/gif",
-  txt: "text/plain", html: "text/html", md: "text/markdown",
+  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
+  txt: "text/plain", html: "text/html", md: "text/markdown", pdf: "application/pdf",
 };
 
 const MAX_BYTES = 200 * 1024 * 1024; // 200 MB
