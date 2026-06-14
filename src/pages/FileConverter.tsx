@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import {
   ArrowLeft, Upload, Download, X, Loader2, FileIcon, ImageIcon,
   Music, Video, FileText, Sparkles, CheckCircle2, AlertCircle,
+  Sheet as SheetIcon, Archive, Code as CodeIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
