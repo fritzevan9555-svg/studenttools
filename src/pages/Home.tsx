@@ -534,14 +534,6 @@ const TOOLS = [
     long: "Type a topic, pick a theme, and we draft a complete PowerPoint outline with titles, bullets and presenter notes — then export it as a .pptx you can open and edit in PowerPoint, Keynote or Google Slides.",
     cta: "Open generator",
   },
-  {
-    to: "/html-designer",
-    icon: Sparkles,
-    title: "HTML Designer",
-    description: "World-class HTML templates — Swiss decks, parchment docs, glitch frames, social cards.",
-    long: "Pick from 8 hand-crafted templates inspired by html-anything: Swiss International decks, Kami parchment editorial docs, cinematic logo outros, glitch hero frames and Xiaohongshu/Twitter card sets. Fill a few fields, download as HTML or PNG — fully styled and ready to share.",
-    cta: "Open designer",
-  },
 ] as const;
 
 const SectionHeader = ({
