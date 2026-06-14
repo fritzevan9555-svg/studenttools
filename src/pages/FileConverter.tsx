@@ -365,6 +365,29 @@ async function convertDocument(
 
   onStep("encoding");
   onProgress(80);
+  if (target === "pdf") {
+    const { jsPDF } = await import("jspdf");
+    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 48;
+    const maxW = pageW - margin * 2;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(11);
+    const lines = doc.splitTextToSize(text || "(empty)", maxW) as string[];
+    const lineHeight = 14;
+    let y = margin;
+    for (const line of lines) {
+      if (y + lineHeight > pageH - margin) {
+        doc.addPage();
+        y = margin;
+      }
+      doc.text(line, margin, y);
+      y += lineHeight;
+    }
+    const ab = doc.output("arraybuffer");
+    return new Blob([ab], { type: "application/pdf" });
+  }
   const out =
     target === "html"
       ? `<!doctype html><meta charset="utf-8"><body>${html}</body>`
