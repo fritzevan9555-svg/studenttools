@@ -25,7 +25,7 @@ import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 // -----------------------------------------------------------------------------
 // Categories & formats
 // -----------------------------------------------------------------------------
-type Category = "image" | "audio" | "video" | "document";
+type Category = "image" | "audio" | "video" | "document" | "spreadsheet" | "data" | "archive";
 type Step = "queued" | "loading-engine" | "reading" | "decoding" | "converting" | "encoding" | "finalizing" | "done";
 
 const STEP_LABEL: Record<Step, string> = {
@@ -44,18 +44,27 @@ const STEPS_FOR: Record<Category, Step[]> = {
   audio: ["loading-engine", "reading", "converting", "finalizing"],
   video: ["loading-engine", "reading", "converting", "finalizing"],
   document: ["reading", "encoding"],
+  spreadsheet: ["reading", "converting", "encoding"],
+  data: ["reading", "converting", "encoding"],
+  archive: ["reading", "converting", "encoding"],
 };
 
-const IMAGE_TARGETS = ["png", "jpeg", "webp", "bmp", "gif", "avif", "tiff", "ico"] as const;
-const AUDIO_TARGETS = ["mp3", "wav", "ogg", "flac", "m4a", "aac"] as const;
-const VIDEO_TARGETS = ["mp4", "webm", "mov", "gif"] as const;
-const DOC_TARGETS = ["txt", "html", "md", "pdf"] as const;
+const IMAGE_TARGETS = ["png", "jpeg", "webp", "bmp", "gif", "avif", "tiff", "ico", "svg", "pdf"] as const;
+const AUDIO_TARGETS = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "aiff"] as const;
+const VIDEO_TARGETS = ["mp4", "webm", "mov", "mkv", "gif", "mp3", "wav"] as const;
+const DOC_TARGETS = ["txt", "html", "md", "pdf", "docx", "rtf", "epub"] as const;
+const SHEET_TARGETS = ["xlsx", "csv", "tsv", "ods", "html", "json", "xml", "pdf"] as const;
+const DATA_TARGETS = ["json", "csv", "tsv", "xml", "yaml", "xlsx"] as const;
+const ARCHIVE_TARGETS = ["zip", "extract"] as const;
 
 const TARGETS: Record<Category, readonly string[]> = {
   image: IMAGE_TARGETS,
   audio: AUDIO_TARGETS,
   video: VIDEO_TARGETS,
   document: DOC_TARGETS,
+  spreadsheet: SHEET_TARGETS,
+  data: DATA_TARGETS,
+  archive: ARCHIVE_TARGETS,
 };
 
 const CATEGORY_ICON: Record<Category, typeof ImageIcon> = {
@@ -63,23 +72,33 @@ const CATEGORY_ICON: Record<Category, typeof ImageIcon> = {
   audio: Music,
   video: Video,
   document: FileText,
+  spreadsheet: SheetIcon,
+  data: CodeIcon,
+  archive: Archive,
 };
+
+const SHEET_EXTS = ["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv"];
+const DATA_EXTS = ["json", "xml", "yaml", "yml"];
+const ARCHIVE_EXTS = ["zip", "tar", "gz", "tgz", "rar", "7z"];
 
 const categorize = (file: File): Category | null => {
   const mime = file.type.toLowerCase();
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (ARCHIVE_EXTS.includes(ext) || mime.includes("zip") || mime.includes("compressed")) return "archive";
+  if (SHEET_EXTS.includes(ext) || mime.includes("spreadsheet") || mime.includes("excel")) return "spreadsheet";
+  if (DATA_EXTS.includes(ext)) return "data";
   if (
     mime.startsWith("image/") ||
-    ["png", "jpg", "jpeg", "webp", "bmp", "gif", "avif", "tif", "tiff", "heic", "heif", "ico"].includes(ext)
+    ["png", "jpg", "jpeg", "jfif", "webp", "bmp", "gif", "avif", "tif", "tiff", "heic", "heif", "ico", "svg"].includes(ext)
   )
     return "image";
-  if (mime.startsWith("audio/") || ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"].includes(ext)) return "audio";
-  if (mime.startsWith("video/") || ["mp4", "webm", "mov", "mkv", "avi"].includes(ext)) return "video";
+  if (mime.startsWith("audio/") || ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "aiff", "amr"].includes(ext)) return "audio";
+  if (mime.startsWith("video/") || ["mp4", "webm", "mov", "mkv", "avi", "wmv", "flv", "m4v", "mpeg", "mpg", "3gp"].includes(ext)) return "video";
   if (
     mime.includes("pdf") ||
     mime.includes("word") ||
     mime.includes("document") ||
-    ["pdf", "docx", "doc", "txt", "md", "markdown", "html", "htm", "rtf"].includes(ext)
+    ["pdf", "docx", "doc", "odt", "txt", "md", "markdown", "html", "htm", "rtf", "epub", "mobi", "azw3"].includes(ext)
   )
     return "document";
   return null;
@@ -87,11 +106,29 @@ const categorize = (file: File): Category | null => {
 
 const MIME_FOR: Record<string, string> = {
   png: "image/png", jpeg: "image/jpeg", jpg: "image/jpeg", webp: "image/webp", bmp: "image/bmp",
-  gif: "image/gif", avif: "image/avif", tiff: "image/tiff", ico: "image/x-icon",
-  mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", flac: "audio/flac", m4a: "audio/mp4", aac: "audio/aac",
-  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
+  gif: "image/gif", avif: "image/avif", tiff: "image/tiff", ico: "image/x-icon", svg: "image/svg+xml",
+  mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", flac: "audio/flac", m4a: "audio/mp4",
+  aac: "audio/aac", opus: "audio/opus", aiff: "audio/aiff",
+  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mkv: "video/x-matroska",
   txt: "text/plain", html: "text/html", md: "text/markdown", pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  rtf: "application/rtf", epub: "application/epub+zip",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  csv: "text/csv", tsv: "text/tab-separated-values",
+  json: "application/json", xml: "application/xml", yaml: "text/yaml",
+  zip: "application/zip",
 };
+
+// Inputs we recognize as a category but cannot convert in the browser.
+const COMING_SOON: { match: (ext: string, target: string) => boolean; reason: string }[] = [
+  { match: (e) => ["doc"].includes(e), reason: "Legacy .doc needs server-side LibreOffice" },
+  { match: (e) => ["mobi", "azw3"].includes(e), reason: "MOBI/AZW3 needs Calibre (server-side)" },
+  { match: (e) => ["rar", "7z"].includes(e), reason: "RAR/7z extraction needs server-side tools" },
+  { match: (e, t) => e === "pdf" && t === "docx", reason: "PDF→DOCX needs a server-side OCR/layout engine" },
+  { match: (e) => ["odp", "pptx", "ppt"].includes(e), reason: "Presentation conversion needs server-side LibreOffice" },
+  { match: (e) => ["psd", "ai", "eps"].includes(e), reason: "PSD/AI/EPS need server-side conversion" },
+];
 
 const MAX_BYTES = 200 * 1024 * 1024; // 200 MB
 
