@@ -334,11 +334,17 @@ async function convertMedia(
   });
 
   const args: string[] = ["-i", inputName];
+  // Audio-only outputs from a video source (or audio→audio re-encode)
+  const audioOnly = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "aiff"].includes(target);
+  if (audioOnly) args.push("-vn");
   if (target === "mp3") args.push("-b:a", "192k");
   if (target === "aac" || target === "m4a") args.push("-b:a", "192k");
+  if (target === "opus") args.push("-c:a", "libopus", "-b:a", "128k");
+  if (target === "aiff") args.push("-c:a", "pcm_s16be");
   if (target === "gif") args.push("-vf", "fps=15,scale=480:-1:flags=lanczos");
   if (target === "mp4") args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-c:a", "aac");
   if (target === "webm") args.push("-c:v", "libvpx", "-b:v", "1M", "-c:a", "libvorbis");
+  if (target === "mkv") args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-c:a", "aac");
   args.push(outputName);
 
   onStep("converting");
