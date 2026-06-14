@@ -77,6 +77,12 @@ const Home = () => {
 
   return (
     <div className="min-h-screen relative overflow-x-clip">
+      {/* html-anything logo-outro ribbon */}
+      <div
+        aria-hidden
+        className="fixed top-0 inset-x-0 h-[3px] z-[70]"
+        style={{ background: "linear-gradient(90deg, transparent, #7c5cff 30%, #7c5cff 70%, transparent)" }}
+      />
       {/* Cursor glow (desktop only) */}
       <motion.div
         aria-hidden
