@@ -826,6 +826,9 @@ const FileConverter = () => {
     setBusyId(job.id);
     updateJob(job.id, { status: "running", progress: 0, step: "queued", error: undefined });
     try {
+      const ext = job.file.name.split(".").pop()?.toLowerCase() ?? "";
+      const blocked = COMING_SOON.find((c) => c.match(ext, job.target));
+      if (blocked) throw new Error(`Coming soon — ${blocked.reason}.`);
       let blob: Blob;
       const onStep = (s: Step) => updateJob(job.id, { step: s });
       const onProgress = (p: number) => updateJob(job.id, { progress: p });
@@ -833,6 +836,12 @@ const FileConverter = () => {
         blob = await convertImage(job.file, job.target, onProgress, onStep);
       } else if (job.category === "document") {
         blob = await convertDocument(job.file, job.target, onStep, onProgress);
+      } else if (job.category === "spreadsheet") {
+        blob = await convertSpreadsheet(job.file, job.target, onStep, onProgress);
+      } else if (job.category === "data") {
+        blob = await convertData(job.file, job.target, onStep, onProgress);
+      } else if (job.category === "archive") {
+        blob = await convertArchive(job.file, job.target, onStep, onProgress);
       } else {
         blob = await convertMedia(job.file, job.target, onProgress, onStep);
       }
