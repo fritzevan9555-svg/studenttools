@@ -205,7 +205,28 @@ async function encodeCanvas(canvas: HTMLCanvasElement, target: string): Promise<
     const pngBuf = new Uint8Array(await pngBlob.arrayBuffer());
     return new Blob([buildIco(pngBuf, size) as BlobPart], { type: "image/x-icon" });
   }
-  // Standard canvas encode for png/jpeg/webp/bmp/gif/avif
+  // SVG — embed canvas as a base64 PNG inside an SVG wrapper
+  if (target === "svg") {
+    const pngBlob: Blob = await new Promise((res, rej) =>
+      canvas.toBlob((b) => (b ? res(b) : rej(new Error("PNG encode failed"))), "image/png"),
+    );
+    const dataUrl = await new Promise<string>((res) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result as string);
+      r.readAsDataURL(pngBlob);
+    });
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}"><image href="${dataUrl}" width="${canvas.width}" height="${canvas.height}"/></svg>`;
+    return new Blob([svg], { type: "image/svg+xml" });
+  }
+  // PDF — single-page PDF sized to the image
+  if (target === "pdf") {
+    const { jsPDF } = await import("jspdf");
+    const orientation = canvas.width >= canvas.height ? "l" : "p";
+    const doc = new jsPDF({ unit: "px", format: [canvas.width, canvas.height], orientation });
+    const pngData = canvas.toDataURL("image/png");
+    doc.addImage(pngData, "PNG", 0, 0, canvas.width, canvas.height);
+    return new Blob([doc.output("arraybuffer")], { type: "application/pdf" });
+  }
   const mime = MIME_FOR[target];
   const quality = target === "jpeg" || target === "webp" || target === "avif" ? 0.92 : undefined;
   const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, mime, quality));
