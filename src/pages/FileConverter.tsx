@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import {
   ArrowLeft, Upload, Download, X, Loader2, FileIcon, ImageIcon,
   Music, Video, FileText, Sparkles, CheckCircle2, AlertCircle,
+  Sheet as SheetIcon, Archive, Code as CodeIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -24,7 +25,7 @@ import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 // -----------------------------------------------------------------------------
 // Categories & formats
 // -----------------------------------------------------------------------------
-type Category = "image" | "audio" | "video" | "document";
+type Category = "image" | "audio" | "video" | "document" | "spreadsheet" | "data" | "archive";
 type Step = "queued" | "loading-engine" | "reading" | "decoding" | "converting" | "encoding" | "finalizing" | "done";
 
 const STEP_LABEL: Record<Step, string> = {
@@ -43,18 +44,27 @@ const STEPS_FOR: Record<Category, Step[]> = {
   audio: ["loading-engine", "reading", "converting", "finalizing"],
   video: ["loading-engine", "reading", "converting", "finalizing"],
   document: ["reading", "encoding"],
+  spreadsheet: ["reading", "converting", "encoding"],
+  data: ["reading", "converting", "encoding"],
+  archive: ["reading", "converting", "encoding"],
 };
 
-const IMAGE_TARGETS = ["png", "jpeg", "webp", "bmp", "gif", "avif", "tiff", "ico"] as const;
-const AUDIO_TARGETS = ["mp3", "wav", "ogg", "flac", "m4a", "aac"] as const;
-const VIDEO_TARGETS = ["mp4", "webm", "mov", "gif"] as const;
-const DOC_TARGETS = ["txt", "html", "md", "pdf"] as const;
+const IMAGE_TARGETS = ["png", "jpeg", "webp", "bmp", "gif", "avif", "tiff", "ico", "svg", "pdf"] as const;
+const AUDIO_TARGETS = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "aiff"] as const;
+const VIDEO_TARGETS = ["mp4", "webm", "mov", "mkv", "gif", "mp3", "wav"] as const;
+const DOC_TARGETS = ["txt", "html", "md", "pdf", "docx", "rtf", "epub"] as const;
+const SHEET_TARGETS = ["xlsx", "csv", "tsv", "ods", "html", "json", "xml", "pdf"] as const;
+const DATA_TARGETS = ["json", "csv", "tsv", "xml", "yaml", "xlsx"] as const;
+const ARCHIVE_TARGETS = ["zip", "extract"] as const;
 
 const TARGETS: Record<Category, readonly string[]> = {
   image: IMAGE_TARGETS,
   audio: AUDIO_TARGETS,
   video: VIDEO_TARGETS,
   document: DOC_TARGETS,
+  spreadsheet: SHEET_TARGETS,
+  data: DATA_TARGETS,
+  archive: ARCHIVE_TARGETS,
 };
 
 const CATEGORY_ICON: Record<Category, typeof ImageIcon> = {
@@ -62,23 +72,33 @@ const CATEGORY_ICON: Record<Category, typeof ImageIcon> = {
   audio: Music,
   video: Video,
   document: FileText,
+  spreadsheet: SheetIcon,
+  data: CodeIcon,
+  archive: Archive,
 };
+
+const SHEET_EXTS = ["xlsx", "xls", "xlsm", "xlsb", "ods", "csv", "tsv"];
+const DATA_EXTS = ["json", "xml", "yaml", "yml"];
+const ARCHIVE_EXTS = ["zip", "tar", "gz", "tgz", "rar", "7z"];
 
 const categorize = (file: File): Category | null => {
   const mime = file.type.toLowerCase();
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (ARCHIVE_EXTS.includes(ext) || mime.includes("zip") || mime.includes("compressed")) return "archive";
+  if (SHEET_EXTS.includes(ext) || mime.includes("spreadsheet") || mime.includes("excel")) return "spreadsheet";
+  if (DATA_EXTS.includes(ext)) return "data";
   if (
     mime.startsWith("image/") ||
-    ["png", "jpg", "jpeg", "webp", "bmp", "gif", "avif", "tif", "tiff", "heic", "heif", "ico"].includes(ext)
+    ["png", "jpg", "jpeg", "jfif", "webp", "bmp", "gif", "avif", "tif", "tiff", "heic", "heif", "ico", "svg"].includes(ext)
   )
     return "image";
-  if (mime.startsWith("audio/") || ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"].includes(ext)) return "audio";
-  if (mime.startsWith("video/") || ["mp4", "webm", "mov", "mkv", "avi"].includes(ext)) return "video";
+  if (mime.startsWith("audio/") || ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "aiff", "amr"].includes(ext)) return "audio";
+  if (mime.startsWith("video/") || ["mp4", "webm", "mov", "mkv", "avi", "wmv", "flv", "m4v", "mpeg", "mpg", "3gp"].includes(ext)) return "video";
   if (
     mime.includes("pdf") ||
     mime.includes("word") ||
     mime.includes("document") ||
-    ["pdf", "docx", "doc", "txt", "md", "markdown", "html", "htm", "rtf"].includes(ext)
+    ["pdf", "docx", "doc", "odt", "txt", "md", "markdown", "html", "htm", "rtf", "epub", "mobi", "azw3"].includes(ext)
   )
     return "document";
   return null;
@@ -86,11 +106,29 @@ const categorize = (file: File): Category | null => {
 
 const MIME_FOR: Record<string, string> = {
   png: "image/png", jpeg: "image/jpeg", jpg: "image/jpeg", webp: "image/webp", bmp: "image/bmp",
-  gif: "image/gif", avif: "image/avif", tiff: "image/tiff", ico: "image/x-icon",
-  mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", flac: "audio/flac", m4a: "audio/mp4", aac: "audio/aac",
-  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
+  gif: "image/gif", avif: "image/avif", tiff: "image/tiff", ico: "image/x-icon", svg: "image/svg+xml",
+  mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", flac: "audio/flac", m4a: "audio/mp4",
+  aac: "audio/aac", opus: "audio/opus", aiff: "audio/aiff",
+  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mkv: "video/x-matroska",
   txt: "text/plain", html: "text/html", md: "text/markdown", pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  rtf: "application/rtf", epub: "application/epub+zip",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  csv: "text/csv", tsv: "text/tab-separated-values",
+  json: "application/json", xml: "application/xml", yaml: "text/yaml",
+  zip: "application/zip",
 };
+
+// Inputs we recognize as a category but cannot convert in the browser.
+const COMING_SOON: { match: (ext: string, target: string) => boolean; reason: string }[] = [
+  { match: (e) => ["doc"].includes(e), reason: "Legacy .doc needs server-side LibreOffice" },
+  { match: (e) => ["mobi", "azw3"].includes(e), reason: "MOBI/AZW3 needs Calibre (server-side)" },
+  { match: (e) => ["rar", "7z"].includes(e), reason: "RAR/7z extraction needs server-side tools" },
+  { match: (e, t) => e === "pdf" && t === "docx", reason: "PDF→DOCX needs a server-side OCR/layout engine" },
+  { match: (e) => ["odp", "pptx", "ppt"].includes(e), reason: "Presentation conversion needs server-side LibreOffice" },
+  { match: (e) => ["psd", "ai", "eps"].includes(e), reason: "PSD/AI/EPS need server-side conversion" },
+];
 
 const MAX_BYTES = 200 * 1024 * 1024; // 200 MB
 
@@ -167,7 +205,28 @@ async function encodeCanvas(canvas: HTMLCanvasElement, target: string): Promise<
     const pngBuf = new Uint8Array(await pngBlob.arrayBuffer());
     return new Blob([buildIco(pngBuf, size) as BlobPart], { type: "image/x-icon" });
   }
-  // Standard canvas encode for png/jpeg/webp/bmp/gif/avif
+  // SVG — embed canvas as a base64 PNG inside an SVG wrapper
+  if (target === "svg") {
+    const pngBlob: Blob = await new Promise((res, rej) =>
+      canvas.toBlob((b) => (b ? res(b) : rej(new Error("PNG encode failed"))), "image/png"),
+    );
+    const dataUrl = await new Promise<string>((res) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result as string);
+      r.readAsDataURL(pngBlob);
+    });
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width} ${canvas.height}"><image href="${dataUrl}" width="${canvas.width}" height="${canvas.height}"/></svg>`;
+    return new Blob([svg], { type: "image/svg+xml" });
+  }
+  // PDF — single-page PDF sized to the image
+  if (target === "pdf") {
+    const { jsPDF } = await import("jspdf");
+    const orientation = canvas.width >= canvas.height ? "l" : "p";
+    const doc = new jsPDF({ unit: "px", format: [canvas.width, canvas.height], orientation });
+    const pngData = canvas.toDataURL("image/png");
+    doc.addImage(pngData, "PNG", 0, 0, canvas.width, canvas.height);
+    return new Blob([doc.output("arraybuffer")], { type: "application/pdf" });
+  }
   const mime = MIME_FOR[target];
   const quality = target === "jpeg" || target === "webp" || target === "avif" ? 0.92 : undefined;
   const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, mime, quality));
@@ -275,11 +334,17 @@ async function convertMedia(
   });
 
   const args: string[] = ["-i", inputName];
+  // Audio-only outputs from a video source (or audio→audio re-encode)
+  const audioOnly = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "aiff"].includes(target);
+  if (audioOnly) args.push("-vn");
   if (target === "mp3") args.push("-b:a", "192k");
   if (target === "aac" || target === "m4a") args.push("-b:a", "192k");
+  if (target === "opus") args.push("-c:a", "libopus", "-b:a", "128k");
+  if (target === "aiff") args.push("-c:a", "pcm_s16be");
   if (target === "gif") args.push("-vf", "fps=15,scale=480:-1:flags=lanczos");
   if (target === "mp4") args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-c:a", "aac");
   if (target === "webm") args.push("-c:v", "libvpx", "-b:v", "1M", "-c:a", "libvorbis");
+  if (target === "mkv") args.push("-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-c:a", "aac");
   args.push(outputName);
 
   onStep("converting");
@@ -342,7 +407,7 @@ async function convertDocument(
   onProgress(20);
   if (ext === "pdf") {
     text = await pdfToText(file);
-    html = `<pre>${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre>`;
+    html = `<pre>${escapeHtml(text)}</pre>`;
     md = text;
   } else if (ext === "docx") {
     html = await docxToHtml(file);
@@ -357,36 +422,59 @@ async function convertDocument(
     html = await readAsText(file);
     text = await htmlToText(html);
     md = text;
+  } else if (ext === "rtf") {
+    text = stripRtf(await readAsText(file));
+    html = `<pre>${escapeHtml(text)}</pre>`;
+    md = text;
+  } else if (ext === "epub") {
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(file);
+    const parts: string[] = [];
+    const files = Object.keys(zip.files).filter((n) => /\.(xhtml|html|htm)$/i.test(n)).sort();
+    for (const n of files) {
+      const s = await zip.files[n].async("string");
+      const div = document.createElement("div");
+      div.innerHTML = s;
+      parts.push(div.textContent || "");
+    }
+    text = parts.join("\n\n").trim();
+    html = `<pre>${escapeHtml(text)}</pre>`;
+    md = text;
+  } else if (ext === "odt") {
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(file);
+    const xml = await zip.file("content.xml")?.async("string");
+    if (!xml) throw new Error("Invalid ODT file");
+    const div = document.createElement("div");
+    div.innerHTML = xml.replace(/<[^>]+>/g, (t) => (/<text:p|<text:h/.test(t) ? "<p>" : /<\/text:p|<\/text:h/.test(t) ? "</p>" : ""));
+    text = (div.textContent || "").trim();
+    html = `<pre>${escapeHtml(text)}</pre>`;
+    md = text;
   } else {
     text = await readAsText(file);
-    html = `<pre>${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre>`;
+    html = `<pre>${escapeHtml(text)}</pre>`;
     md = text;
   }
 
   onStep("encoding");
   onProgress(80);
   if (target === "pdf") {
-    const { jsPDF } = await import("jspdf");
-    const doc = new jsPDF({ unit: "pt", format: "a4" });
-    const pageW = doc.internal.pageSize.getWidth();
-    const pageH = doc.internal.pageSize.getHeight();
-    const margin = 48;
-    const maxW = pageW - margin * 2;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(11);
-    const lines = doc.splitTextToSize(text || "(empty)", maxW) as string[];
-    const lineHeight = 14;
-    let y = margin;
-    for (const line of lines) {
-      if (y + lineHeight > pageH - margin) {
-        doc.addPage();
-        y = margin;
-      }
-      doc.text(line, margin, y);
-      y += lineHeight;
-    }
-    const ab = doc.output("arraybuffer");
-    return new Blob([ab], { type: "application/pdf" });
+    return await textToPdf(text);
+  }
+  if (target === "docx") {
+    const { Document, Packer, Paragraph, TextRun } = await import("docx");
+    const paras = (text || "(empty)").split(/\n/).map((line) =>
+      new Paragraph({ children: [new TextRun(line)] }),
+    );
+    const doc = new Document({ sections: [{ children: paras }] });
+    const blob = await Packer.toBlob(doc);
+    return blob;
+  }
+  if (target === "rtf") {
+    return new Blob([textToRtf(text)], { type: "application/rtf" });
+  }
+  if (target === "epub") {
+    return await buildEpub(file.name.replace(/\.[^.]+$/, ""), html || `<p>${escapeHtml(text)}</p>`);
   }
   const out =
     target === "html"
@@ -395,6 +483,253 @@ async function convertDocument(
         ? md
         : text;
   return new Blob([out], { type: MIME_FOR[target] || "text/plain" });
+}
+
+// -----------------------------------------------------------------------------
+// Document helpers
+// -----------------------------------------------------------------------------
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+
+function stripRtf(rtf: string): string {
+  // Minimal RTF→text: drop control words, groups, and hex escapes.
+  return rtf
+    .replace(/\\par[d]?/g, "\n")
+    .replace(/\\'[0-9a-f]{2}/g, "")
+    .replace(/\\[a-z]+-?\d* ?/gi, "")
+    .replace(/[{}]/g, "")
+    .replace(/\r\n?/g, "\n")
+    .trim();
+}
+
+function textToRtf(text: string): string {
+  const escaped = (text || "")
+    .replace(/\\/g, "\\\\")
+    .replace(/\{/g, "\\{")
+    .replace(/\}/g, "\\}")
+    .replace(/\n/g, "\\par\n");
+  return `{\\rtf1\\ansi\\deff0 {\\fonttbl{\\f0 Helvetica;}}\\f0\\fs22 ${escaped}}`;
+}
+
+async function textToPdf(text: string): Promise<Blob> {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 48;
+  const maxW = pageW - margin * 2;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(11);
+  const lines = doc.splitTextToSize(text || "(empty)", maxW) as string[];
+  const lineHeight = 14;
+  let y = margin;
+  for (const line of lines) {
+    if (y + lineHeight > pageH - margin) {
+      doc.addPage();
+      y = margin;
+    }
+    doc.text(line, margin, y);
+    y += lineHeight;
+  }
+  return new Blob([doc.output("arraybuffer")], { type: "application/pdf" });
+}
+
+async function buildEpub(title: string, bodyHtml: string): Promise<Blob> {
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  const safeTitle = escapeHtml(title);
+  const uuid = crypto.randomUUID();
+  zip.file("mimetype", "application/epub+zip", { compression: "STORE" });
+  zip.folder("META-INF")!.file(
+    "container.xml",
+    `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`,
+  );
+  const oebps = zip.folder("OEBPS")!;
+  oebps.file(
+    "content.opf",
+    `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid" version="2.0">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${safeTitle}</dc:title><dc:creator>Lovable</dc:creator><dc:language>en</dc:language><dc:identifier id="bookid">urn:uuid:${uuid}</dc:identifier></metadata>
+<manifest><item id="ch1" href="chapter1.xhtml" media-type="application/xhtml+xml"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest>
+<spine toc="ncx"><itemref idref="ch1"/></spine></package>`,
+  );
+  oebps.file(
+    "toc.ncx",
+    `<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="urn:uuid:${uuid}"/></head><docTitle><text>${safeTitle}</text></docTitle><navMap><navPoint id="n1" playOrder="1"><navLabel><text>${safeTitle}</text></navLabel><content src="chapter1.xhtml"/></navPoint></navMap></ncx>`,
+  );
+  oebps.file(
+    "chapter1.xhtml",
+    `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${safeTitle}</title></head><body><h1>${safeTitle}</h1>${bodyHtml}</body></html>`,
+  );
+  return await zip.generateAsync({ type: "blob", mimeType: "application/epub+zip" });
+}
+
+// -----------------------------------------------------------------------------
+// Spreadsheet / Data / Archive converters
+// -----------------------------------------------------------------------------
+async function convertSpreadsheet(
+  file: File,
+  target: string,
+  onStep: (s: Step) => void,
+  onProgress: (p: number) => void,
+): Promise<Blob> {
+  onStep("reading");
+  onProgress(20);
+  const XLSX = await import("xlsx");
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: "array" });
+
+  onStep("converting");
+  onProgress(55);
+
+  if (target === "json") {
+    const all: Record<string, unknown[]> = {};
+    for (const name of wb.SheetNames) all[name] = XLSX.utils.sheet_to_json(wb.Sheets[name]);
+    return new Blob([JSON.stringify(all, null, 2)], { type: "application/json" });
+  }
+  if (target === "html") {
+    const parts = wb.SheetNames.map((n) => `<h2>${escapeHtml(n)}</h2>${XLSX.utils.sheet_to_html(wb.Sheets[n])}`);
+    return new Blob([`<!doctype html><meta charset="utf-8"><body>${parts.join("")}`], { type: "text/html" });
+  }
+  if (target === "xml") {
+    const all: Record<string, unknown> = {};
+    for (const n of wb.SheetNames) all[n] = XLSX.utils.sheet_to_json(wb.Sheets[n]);
+    const { XMLBuilder } = await import("fast-xml-parser");
+    const xml = new XMLBuilder({ format: true }).build({ workbook: all });
+    return new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${xml}`], { type: "application/xml" });
+  }
+  if (target === "pdf") {
+    const { jsPDF } = await import("jspdf");
+    const doc = new jsPDF({ unit: "pt", format: "a4", orientation: "l" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    let first = true;
+    for (const name of wb.SheetNames) {
+      if (!first) doc.addPage();
+      first = false;
+      doc.setFontSize(14);
+      doc.text(name, 40, 40);
+      doc.setFontSize(9);
+      const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name], { header: 1 });
+      let y = 64;
+      const pageH = doc.internal.pageSize.getHeight();
+      for (const row of rows) {
+        const line = row.map((c) => String(c ?? "")).join(" | ");
+        const wrapped = doc.splitTextToSize(line, 760) as string[];
+        for (const w of wrapped) {
+          if (y > pageH - 40) { doc.addPage(); y = 40; }
+          doc.text(w, 40, y);
+          y += 12;
+        }
+      }
+    }
+    return new Blob([doc.output("arraybuffer")], { type: "application/pdf" });
+  }
+  // csv / tsv / xlsx / ods — use SheetJS native writers
+  onStep("encoding");
+  onProgress(80);
+  const bookType =
+    target === "csv" ? "csv"
+    : target === "tsv" ? "csv"
+    : target === "ods" ? "ods"
+    : "xlsx";
+  const opts: Record<string, unknown> = { bookType, type: "array" };
+  if (target === "tsv") opts.FS = "\t";
+  const out = XLSX.write(wb, opts);
+  return new Blob([out], { type: MIME_FOR[target] || "application/octet-stream" });
+}
+
+async function convertData(
+  file: File,
+  target: string,
+  onStep: (s: Step) => void,
+  onProgress: (p: number) => void,
+): Promise<Blob> {
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  onStep("reading");
+  onProgress(20);
+  const raw = await readAsText(file);
+
+  // Parse to a generic JS value
+  let data: unknown;
+  if (ext === "json") {
+    data = JSON.parse(raw);
+  } else if (ext === "yaml" || ext === "yml") {
+    const yaml = await import("js-yaml");
+    data = yaml.load(raw);
+  } else if (ext === "xml") {
+    const { XMLParser } = await import("fast-xml-parser");
+    data = new XMLParser({ ignoreAttributes: false }).parse(raw);
+  } else {
+    data = raw;
+  }
+
+  onStep("converting");
+  onProgress(60);
+
+  if (target === "json") return new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  if (target === "yaml") {
+    const yaml = await import("js-yaml");
+    return new Blob([yaml.dump(data)], { type: "text/yaml" });
+  }
+  if (target === "xml") {
+    const { XMLBuilder } = await import("fast-xml-parser");
+    const xml = new XMLBuilder({ format: true, ignoreAttributes: false }).build({ root: data });
+    return new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${xml}`], { type: "application/xml" });
+  }
+  if (target === "csv" || target === "tsv" || target === "xlsx") {
+    const XLSX = await import("xlsx");
+    const rows = Array.isArray(data) ? data : [data];
+    const ws = XLSX.utils.json_to_sheet(rows as Record<string, unknown>[]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+    const opts: Record<string, unknown> = { bookType: target === "tsv" ? "csv" : target, type: "array" };
+    if (target === "tsv") opts.FS = "\t";
+    const out = XLSX.write(wb, opts);
+    return new Blob([out], { type: MIME_FOR[target] || "application/octet-stream" });
+  }
+  throw new Error(`Unsupported data target ${target}`);
+}
+
+async function convertArchive(
+  file: File,
+  target: string,
+  onStep: (s: Step) => void,
+  onProgress: (p: number) => void,
+): Promise<Blob> {
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (["rar", "7z"].includes(ext)) {
+    throw new Error("RAR / 7z extraction needs server-side tools — coming soon.");
+  }
+  onStep("reading");
+  onProgress(20);
+  const { default: JSZip } = await import("jszip");
+
+  if (target === "extract") {
+    // Re-pack inner files into a flat zip so the user gets a clean download.
+    const zip = await JSZip.loadAsync(file);
+    const out = new JSZip();
+    let i = 0;
+    const total = Object.keys(zip.files).length || 1;
+    for (const [name, entry] of Object.entries(zip.files)) {
+      if (!entry.dir) {
+        const data = await entry.async("uint8array");
+        out.file(name, data);
+      }
+      i++;
+      onProgress(20 + Math.round((i / total) * 60));
+    }
+    onStep("encoding");
+    return await out.generateAsync({ type: "blob", compression: "DEFLATE" });
+  }
+
+  // target === "zip" — wrap input file as a single-file zip
+  onStep("converting");
+  onProgress(60);
+  const zip = new JSZip();
+  zip.file(file.name, await file.arrayBuffer());
+  onStep("encoding");
+  onProgress(85);
+  return await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
 }
 
 // -----------------------------------------------------------------------------
@@ -458,7 +793,10 @@ const FileConverter = () => {
         cat === "image" ? "png" :
         cat === "audio" ? "mp3" :
         cat === "video" ? "mp4" :
-        "txt";
+        cat === "spreadsheet" ? "csv" :
+        cat === "data" ? "json" :
+        cat === "archive" ? (f.name.toLowerCase().endsWith(".zip") ? "extract" : "zip") :
+        "pdf";
       next.push({
         id: newId(),
         file: f,
@@ -488,6 +826,9 @@ const FileConverter = () => {
     setBusyId(job.id);
     updateJob(job.id, { status: "running", progress: 0, step: "queued", error: undefined });
     try {
+      const ext = job.file.name.split(".").pop()?.toLowerCase() ?? "";
+      const blocked = COMING_SOON.find((c) => c.match(ext, job.target));
+      if (blocked) throw new Error(`Coming soon — ${blocked.reason}.`);
       let blob: Blob;
       const onStep = (s: Step) => updateJob(job.id, { step: s });
       const onProgress = (p: number) => updateJob(job.id, { progress: p });
@@ -495,12 +836,19 @@ const FileConverter = () => {
         blob = await convertImage(job.file, job.target, onProgress, onStep);
       } else if (job.category === "document") {
         blob = await convertDocument(job.file, job.target, onStep, onProgress);
+      } else if (job.category === "spreadsheet") {
+        blob = await convertSpreadsheet(job.file, job.target, onStep, onProgress);
+      } else if (job.category === "data") {
+        blob = await convertData(job.file, job.target, onStep, onProgress);
+      } else if (job.category === "archive") {
+        blob = await convertArchive(job.file, job.target, onStep, onProgress);
       } else {
         blob = await convertMedia(job.file, job.target, onProgress, onStep);
       }
       const url = URL.createObjectURL(blob);
       const base = job.file.name.replace(/\.[^.]+$/, "");
-      const resultName = `${base}.${job.target}`;
+      const ext2 = job.target === "extract" ? "zip" : job.target;
+      const resultName = `${base}.${ext2}`;
       updateJob(job.id, {
         status: "done",
         progress: 100,
