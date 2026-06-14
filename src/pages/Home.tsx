@@ -83,16 +83,16 @@ const Home = () => {
         className="fixed top-0 inset-x-0 h-[3px] z-[70]"
         style={{ background: "linear-gradient(90deg, transparent, #7c5cff 30%, #7c5cff 70%, transparent)" }}
       />
-      {/* Cursor glow (desktop only) */}
+      {/* Cursor glow (desktop only) — purple bloom on dark cosmic bg */}
       <motion.div
         aria-hidden
-        className="pointer-events-none fixed z-[60] h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full hidden md:block"
+        className="pointer-events-none fixed z-[60] h-[480px] w-[480px] -translate-x-1/2 -translate-y-1/2 rounded-full hidden md:block"
         style={{
           left: glowX,
           top: glowY,
           background:
-            "radial-gradient(circle, hsl(38 80% 60% / 0.18), hsl(38 80% 60% / 0.06) 40%, transparent 70%)",
-          mixBlendMode: "multiply",
+            "radial-gradient(circle, hsl(252 100% 68% / 0.22), hsl(252 100% 68% / 0.08) 40%, transparent 70%)",
+          mixBlendMode: "screen",
         }}
       />
 
