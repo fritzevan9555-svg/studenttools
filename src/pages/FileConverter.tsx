@@ -150,8 +150,8 @@ async function encodeCanvas(canvas: HTMLCanvasElement, target: string): Promise<
     const UTIF = (await import("utif")).default;
     const ctx = canvas.getContext("2d")!;
     const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    const tiff = UTIF.encodeImage(data.buffer, canvas.width, canvas.height);
-    return new Blob([tiff], { type: "image/tiff" });
+    const tiff = UTIF.encodeImage(data.buffer as ArrayBuffer, canvas.width, canvas.height);
+    return new Blob([tiff as BlobPart], { type: "image/tiff" });
   }
   // ICO — wrap a (resized) PNG inside an ICO container (works in all modern OSes)
   if (target === "ico") {
@@ -165,7 +165,7 @@ async function encodeCanvas(canvas: HTMLCanvasElement, target: string): Promise<
       tmp.toBlob((b) => (b ? res(b) : rej(new Error("PNG encode failed"))), "image/png"),
     );
     const pngBuf = new Uint8Array(await pngBlob.arrayBuffer());
-    return new Blob([buildIco(pngBuf, size)], { type: "image/x-icon" });
+    return new Blob([buildIco(pngBuf, size) as BlobPart], { type: "image/x-icon" });
   }
   // Standard canvas encode for png/jpeg/webp/bmp/gif/avif
   const mime = MIME_FOR[target];
