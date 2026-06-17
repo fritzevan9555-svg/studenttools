@@ -3,6 +3,7 @@ import {
   DndContext,
   closestCenter,
   PointerSensor,
+  TouchSensor,
   KeyboardSensor,
   useSensor,
   useSensors,
@@ -67,6 +68,7 @@ export const PDFPreview = ({
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
@@ -144,10 +146,11 @@ const SortableThumb = ({ page, index, allowReorder, allowDelete, onDelete }: Thu
               type="button"
               {...attributes}
               {...listeners}
-              className="p-1 rounded text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing"
+              style={{ touchAction: "none" }}
+              className="p-1.5 -m-1 rounded text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing touch-none"
               aria-label="Drag to reorder"
             >
-              <GripVertical className="w-3.5 h-3.5" />
+              <GripVertical className="w-4 h-4" />
             </button>
           )}
           {allowDelete && (
