@@ -15,13 +15,13 @@ export default defineConfig(({ mode }) => ({
       // Required to enable SharedArrayBuffer so ffmpeg-core-mt (multithreaded)
       // can use multiple CPU threads for ~2-3x faster encoding.
       "Cross-Origin-Opener-Policy": "same-origin",
-      "Cross-Origin-Embedder-Policy": "require-corp",
+      "Cross-Origin-Embedder-Policy": "credentialless",
     },
   },
   preview: {
     headers: {
       "Cross-Origin-Opener-Policy": "same-origin",
-      "Cross-Origin-Embedder-Policy": "require-corp",
+      "Cross-Origin-Embedder-Policy": "credentialless",
     },
   },
   plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
