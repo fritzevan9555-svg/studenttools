@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Copy, Download, FileAudio, Loader2, Mic, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft, Check, Copy, Download, FileAudio, Loader2, Mic, ShieldCheck, X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { MediaUploadDropzone } from "@/components/media/MediaUploadDropzone";
 import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 import { extractAudioChunks, buildSrt, type Segment } from "@/lib/audio-extract";
+import { cn } from "@/lib/utils";
 
 const LANGUAGES: { code: string; label: string }[] = [
   { code: "", label: "Auto-detect" },
@@ -48,7 +51,22 @@ interface ApiResponse {
   language?: string;
 }
 
-const MAX_BYTES = 200 * 1024 * 1024; // 200 MB soft cap
+type ChunkState = {
+  index: number;
+  status: "pending" | "active" | "done" | "error";
+  ms?: number;
+};
+
+const MAX_BYTES = 200 * 1024 * 1024;
+
+const fmtDuration = (ms: number) => {
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return r ? `${m}m ${r}s` : `${m}m`;
+};
 
 const VideoTranscript = () => {
   const [file, setFile] = useState<File | null>(null);
@@ -59,6 +77,9 @@ const VideoTranscript = () => {
   const [text, setText] = useState("");
   const [segments, setSegments] = useState<Segment[]>([]);
   const [detected, setDetected] = useState<string>("");
+  const [chunks, setChunks] = useState<ChunkState[]>([]);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
   const abortRef = useRef(false);
 
   useEffect(() => {
@@ -74,6 +95,13 @@ const VideoTranscript = () => {
     );
   }, []);
 
+  // Tick clock for live elapsed/ETA readouts while working.
+  useEffect(() => {
+    if (!busy) return;
+    const id = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(id);
+  }, [busy]);
+
   const handleFiles = (files: File[]) => {
     const f = files[0];
     if (!f) return;
@@ -85,6 +113,11 @@ const VideoTranscript = () => {
     setText("");
     setSegments([]);
     setDetected("");
+    setChunks([]);
+  };
+
+  const updateChunk = (index: number, patch: Partial<ChunkState>) => {
+    setChunks((prev) => prev.map((c) => (c.index === index ? { ...c, ...patch } : c)));
   };
 
   const transcribe = async () => {
@@ -95,59 +128,86 @@ const VideoTranscript = () => {
     setText("");
     setSegments([]);
     setDetected("");
+    setChunks([]);
+    setStartedAt(Date.now());
+    setNow(Date.now());
+
+    let currentRatio = 0;
+    const setR = (r: number) => {
+      currentRatio = Math.max(currentRatio, r);
+      setProgress(currentRatio);
+    };
 
     try {
       setStage("Extracting audio…");
-      const chunks = await extractAudioChunks(file, {
+      const audioChunks = await extractAudioChunks(file, {
         onProgress: (msg, ratio) => {
           setStage(msg);
-          setProgress(Math.max(progress, ratio));
+          setR(ratio * 0.25);
         },
       });
 
-      if (!chunks.length) throw new Error("Could not extract audio from this file.");
+      if (!audioChunks.length) throw new Error("Could not extract audio from this file.");
+
+      setChunks(
+        audioChunks.map((c) => ({ index: c.index, status: "pending" as const })),
+      );
 
       const allSegments: Segment[] = [];
       const allText: string[] = [];
       let detectedLang = "";
 
-      for (let i = 0; i < chunks.length; i++) {
+      for (let i = 0; i < audioChunks.length; i++) {
         if (abortRef.current) throw new Error("Cancelled");
-        const c = chunks[i];
-        setStage(`Transcribing ${i + 1}/${chunks.length}…`);
+        const c = audioChunks[i];
+        setStage(`Transcribing part ${i + 1} of ${audioChunks.length}…`);
+        updateChunk(c.index, { status: "active" });
+        const chunkStart = Date.now();
 
-        const form = new FormData();
-        form.append("file", c.blob, `chunk_${i}.mp3`);
-        if (language) form.append("language", language);
+        try {
+          const form = new FormData();
+          form.append("file", c.blob, `chunk_${i}.mp3`);
+          if (language) form.append("language", language);
 
-        const { data, error } = await supabase.functions.invoke<ApiResponse>(
-          "transcribe-audio",
-          { body: form },
-        );
+          const { data, error } = await supabase.functions.invoke<ApiResponse>(
+            "transcribe-audio",
+            { body: form },
+          );
 
-        if (error) {
-          let details = error.message;
-          const ctx = (error as unknown as { context?: { text?: () => Promise<string> } }).context;
-          try {
-            if (ctx?.text) details = await ctx.text();
-          } catch { /* ignore */ }
-          throw new Error(details || "Transcription failed");
-        }
-
-        if (data?.language && !detectedLang) detectedLang = data.language;
-
-        if (data?.segments && data.segments.length) {
-          for (const seg of data.segments) {
-            allSegments.push({
-              start: seg.start + c.offsetSeconds,
-              end: seg.end + c.offsetSeconds,
-              text: seg.text,
-            });
+          if (error) {
+            let details = error.message;
+            const ctx = (error as unknown as { context?: { text?: () => Promise<string> } }).context;
+            try {
+              if (ctx?.text) details = await ctx.text();
+            } catch { /* ignore */ }
+            throw new Error(details || "Transcription failed");
           }
-        }
-        if (data?.text) allText.push(data.text.trim());
 
-        setProgress(0.25 + (0.75 * (i + 1)) / chunks.length);
+          if (data?.language && !detectedLang) detectedLang = data.language;
+          if (data?.segments?.length) {
+            for (const seg of data.segments) {
+              allSegments.push({
+                start: seg.start + c.offsetSeconds,
+                end: seg.end + c.offsetSeconds,
+                text: seg.text,
+              });
+            }
+          }
+          if (data?.text) allText.push(data.text.trim());
+
+          updateChunk(c.index, {
+            status: "done",
+            ms: Date.now() - chunkStart,
+          });
+        } catch (err) {
+          updateChunk(c.index, {
+            status: "error",
+            ms: Date.now() - chunkStart,
+          });
+          throw err;
+        }
+
+        setR(0.25 + (0.75 * (i + 1)) / audioChunks.length);
       }
 
       setText(allText.join("\n\n"));
@@ -167,8 +227,7 @@ const VideoTranscript = () => {
 
   const cancel = () => {
     abortRef.current = true;
-    setBusy(false);
-    setStage("");
+    setStage("Cancelling…");
   };
 
   const copyText = async () => {
@@ -190,9 +249,23 @@ const VideoTranscript = () => {
   };
 
   const baseName = useMemo(
-    () => (file?.name.replace(/\.[^.]+$/, "") || "transcript"),
+    () => file?.name.replace(/\.[^.]+$/, "") || "transcript",
     [file],
   );
+
+  const elapsed = startedAt ? now - startedAt : 0;
+  const doneChunks = chunks.filter((c) => c.status === "done");
+  const remaining = chunks.length - doneChunks.length;
+  const avgMs =
+    doneChunks.length > 0
+      ? doneChunks.reduce((s, c) => s + (c.ms ?? 0), 0) / doneChunks.length
+      : 0;
+  const eta =
+    doneChunks.length > 0 && remaining > 0
+      ? avgMs * remaining
+      : progress > 0.05
+        ? (elapsed / progress) * (1 - progress)
+        : 0;
 
   return (
     <div className="min-h-screen">
@@ -275,11 +348,7 @@ const VideoTranscript = () => {
                 ))}
               </select>
             </label>
-            {busy ? (
-              <Button variant="outline" onClick={cancel}>
-                Cancel
-              </Button>
-            ) : (
+            {!busy && (
               <Button
                 onClick={transcribe}
                 disabled={!file}
@@ -292,22 +361,70 @@ const VideoTranscript = () => {
           </div>
 
           {busy && (
-            <div className="glass rounded-2xl p-4 space-y-2">
-              <div className="flex items-center gap-2 text-sm">
-                <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                <span>{stage || "Working…"}</span>
-                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+            <div className="glass rounded-2xl p-5 space-y-4">
+              <div className="flex items-center gap-3">
+                <Loader2 className="w-4 h-4 animate-spin text-primary shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium truncate">{stage || "Working…"}</p>
+                  <div className="flex items-center gap-3 text-[11px] text-muted-foreground tabular-nums mt-0.5">
+                    <span>Elapsed {fmtDuration(elapsed)}</span>
+                    {eta > 500 && <span>· ETA ~{fmtDuration(eta)}</span>}
+                    {chunks.length > 0 && (
+                      <span>· {doneChunks.length}/{chunks.length} parts</span>
+                    )}
+                  </div>
+                </div>
+                <span className="text-sm font-semibold tabular-nums text-primary">
                   {Math.round(progress * 100)}%
                 </span>
               </div>
+
               <div className="h-2 rounded-full bg-muted overflow-hidden">
                 <div
-                  className="h-full rounded-full transition-all"
+                  className="h-full rounded-full transition-all duration-300"
                   style={{
                     width: `${Math.round(progress * 100)}%`,
                     background: "var(--gradient-primary)",
                   }}
                 />
+              </div>
+
+              {chunks.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-56 overflow-y-auto pr-1">
+                  {chunks.map((c) => (
+                    <div
+                      key={c.index}
+                      className={cn(
+                        "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors",
+                        c.status === "pending" && "opacity-60",
+                        c.status === "active" && "border-primary/60 bg-primary/5",
+                        c.status === "done" && "border-success/40",
+                        c.status === "error" && "border-destructive/60 bg-destructive/5",
+                      )}
+                    >
+                      <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                        {c.status === "active" && (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
+                        )}
+                        {c.status === "done" && <Check className="w-3.5 h-3.5 text-success" />}
+                        {c.status === "error" && <X className="w-3.5 h-3.5 text-destructive" />}
+                        {c.status === "pending" && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/50" />
+                        )}
+                      </span>
+                      <span className="font-medium">Part {c.index + 1}</span>
+                      <span className="ml-auto text-muted-foreground tabular-nums">
+                        {c.ms ? fmtDuration(c.ms) : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <Button variant="outline" size="sm" onClick={cancel}>
+                  <X className="w-4 h-4" /> Cancel
+                </Button>
               </div>
             </div>
           )}
