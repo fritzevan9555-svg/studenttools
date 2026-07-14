@@ -78,19 +78,23 @@ export const getFFmpeg = (
 
   loadPromise = (async () => {
     let lastErr: unknown;
-    const attempts: Array<{ base: string; mt: boolean }> = [];
-    if (canUseMT) for (const b of MT_BASES) attempts.push({ base: b, mt: true });
-    for (const b of ST_BASES) attempts.push({ base: b, mt: false });
+    const attempts: Array<{ base: string; mt: boolean; useBlob: boolean }> = [];
+    if (canUseMT) {
+      for (const b of MT_BASES) attempts.push({ base: b, mt: true, useBlob: true });
+      for (const b of MT_BASES) attempts.push({ base: b, mt: true, useBlob: false });
+    }
+    for (const b of ST_BASES) attempts.push({ base: b, mt: false, useBlob: true });
+    for (const b of ST_BASES) attempts.push({ base: b, mt: false, useBlob: false });
 
-    for (const { base, mt } of attempts) {
+    for (const { base, mt, useBlob } of attempts) {
       try {
-        await loadFrom(base, ff, mt);
-        console.info(`[ffmpeg] loaded ${mt ? "multithreaded" : "single-thread"} core from ${base}`);
+        await loadFrom(base, ff, mt, useBlob);
+        console.info(`[ffmpeg] loaded ${mt ? "multithreaded" : "single-thread"} core from ${base} (${useBlob ? "blob" : "direct"})`);
         ffmpegInstance = ff;
         return ff;
       } catch (e) {
         lastErr = e;
-        console.warn(`[ffmpeg] failed to load ${mt ? "MT" : "ST"} core from ${base}`, e);
+        console.warn(`[ffmpeg] failed to load ${mt ? "MT" : "ST"} core from ${base} (${useBlob ? "blob" : "direct"})`, e);
       }
     }
     // Reset so the next call can retry from scratch
