@@ -126,11 +126,10 @@ const VideoTranscript = () => {
         );
 
         if (error) {
-          // Try to read structured error text
           let details = error.message;
+          const ctx = (error as unknown as { context?: { text?: () => Promise<string> } }).context;
           try {
-            // @ts-expect-error - context may exist on FunctionsHttpError
-            if (error.context) details = await error.context.text();
+            if (ctx?.text) details = await ctx.text();
           } catch { /* ignore */ }
           throw new Error(details || "Transcription failed");
         }
