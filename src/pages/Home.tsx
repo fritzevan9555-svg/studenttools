@@ -4,7 +4,7 @@ import { motion, useMotionValue, useSpring, useTransform, useScroll } from "fram
 import {
   ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine,
   Sparkles, TypeIcon, Search, Scissors, Maximize2, Wand2, GraduationCap, Menu, X, Repeat, Film,
-  Presentation,
+  Presentation, Mic,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -533,6 +533,14 @@ const TOOLS = [
     description: "Describe a topic, get a structured slide deck and download a real .pptx.",
     long: "Type a topic, pick a theme, and we draft a complete PowerPoint outline with titles, bullets and presenter notes — then export it as a .pptx you can open and edit in PowerPoint, Keynote or Google Slides.",
     cta: "Open generator",
+  },
+  {
+    to: "/video-transcript",
+    icon: Mic,
+    title: "Video Transcript",
+    description: "Upload a video or audio file and get a transcript in 25+ languages, incl. Indonesian.",
+    long: "Extract audio in your browser, then transcribe to text using AI. Supports Bahasa Indonesia, English and 25+ other languages, with timestamped .srt and plain .txt exports.",
+    cta: "Open transcriber",
   },
 ] as const;
 

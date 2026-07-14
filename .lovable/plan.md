@@ -1,60 +1,35 @@
-## Plan: Monetize StudentTools with Adsterra
+# Video Transcript Feature
 
-Adsterra accepts the `lovable.app` subdomain and requires no manual approval, so we can ship without a custom domain or privacy policy upfront (a small footer disclosure will still be added for goodwill).
+A new tool that takes an uploaded video or audio file, extracts audio if needed, transcribes it via AI (multi-language, incl. Indonesian), and shows the transcript with copy / download options (.txt and .srt with timestamps).
 
-### 1. Sign-up (you do this, ~5 min)
-You'll create a free Adsterra publisher account at adsterra.com, add `studenttools.lovable.app` as a website, and create three ad units:
-- **Banner 300x250** (for the "after processing" card)
-- **Popunder** (for the "before download" interstitial trigger — Adsterra's most reliable high-RPM format on tool sites)
-- **Social Bar** (optional sticky bottom bar — easy passive revenue)
+## User flow
+1. User opens **Video Transcript** from Home (new card) or `/video-transcript`.
+2. Uploads a video (mp4/mov/webm/mkv) or audio (mp3/wav/m4a/ogg/webm) file, up to ~100 MB.
+3. Picks language: **Auto-detect** (default) or explicit choice — English, Indonesian (Bahasa Indonesia), Spanish, French, German, Portuguese, Italian, Dutch, Japanese, Korean, Chinese, Arabic, Hindi, Russian, Turkish, Vietnamese, Thai, Filipino, Malay, and more.
+4. If video: extract audio client-side with ffmpeg.wasm (already in project) → mono 16 kHz MP3 to keep upload small.
+5. Long files auto-chunked (~10-minute segments) client-side; each chunk sent to the transcription edge function; results stitched with offset timestamps.
+6. UI shows progress bar (extract → upload → transcribe per chunk), then the transcript view.
+7. Output: plain text preview + copy button + download `.txt` and `.srt`.
 
-Each unit gives you a small JS snippet with a unique key. You'll paste those keys into the project (no secret storage needed — ad keys are public).
+## Backend
+- New Supabase Edge Function `transcribe-audio`:
+  - Accepts `multipart/form-data` with `file`, `language` (optional ISO-639-1 code, empty = auto).
+  - Calls Lovable AI Gateway `POST /v1/audio/transcriptions` with `openai/gpt-4o-mini-transcribe`, JSON response format so we get segments/timestamps when available.
+  - Returns `{ text, segments?: [{start,end,text}], language }`.
+  - Handles 402/429 gracefully and surfaces messages.
+  - CORS + zod input validation + 25 MB body guard per request.
 
-### 2. Code changes
+## Frontend
+- `src/pages/VideoTranscript.tsx` — new page with dropzone, language `<Select>`, progress, transcript panel, copy/download actions, and `PostProcessAdCard` after success.
+- `src/lib/audio-extract.ts` — helper that uses existing `getFFmpeg` to extract mono 16 kHz MP3 from video and to split long audio into ~10-minute chunks; returns `Blob[]` + offsets.
+- Route wired in `src/App.tsx` at `/video-transcript`.
+- Home card added in `src/pages/Home.tsx` (matching existing tool card style).
 
-**New file: `src/components/ads/AdsterraBanner.tsx`**
-A reusable component that injects Adsterra's invoke script into a container div. Props: `adKey`, `width`, `height`. Cleans up on unmount.
+## Language handling
+- Language `<Select>` with a curated list (auto-detect first, Indonesian prominent).
+- Sent as ISO-639-1 (`id`, `en`, …) or omitted for auto-detect (per Lovable AI STT rules — locale strings rejected).
 
-**New file: `src/components/ads/AdsterraPopunder.tsx`**
-Mounts the popunder script once globally (via a context/provider in `App.tsx`). Exposes a `triggerPopunder()` helper that the download buttons call right before initiating the file download. Adsterra popunders auto-fire on next user click, so we surface a small "Preparing download…" delay (1–2s) to let it execute, then trigger the actual download.
-
-**New file: `src/components/ads/PostProcessAdCard.tsx`**
-A glassmorphic card containing a 300x250 Adsterra banner + a small "Ads keep StudentTools free" label. Shown:
-- Below the result/download button on each tool page after a successful process.
-
-**New file: `src/hooks/useDownloadWithAd.ts`**
-Wraps existing download triggers so every "Download" / "Download all" button:
-1. Fires the popunder
-2. Shows a brief toast ("Preparing your file…")
-3. Executes the original download after ~800ms
-
-### 3. Integration points
-Wire `PostProcessAdCard` into the result/success state of:
-- `src/pages/FileConverter.tsx` (after each conversion completes + on queue-complete)
-- `src/pages/Index.tsx` (metadata stripper success)
-- `src/pages/MediaCompressor.tsx`
-- `src/pages/ImageUpscaler.tsx`
-- `src/pages/BackgroundRemover.tsx`
-- `src/pages/ParaphraserHumanizer.tsx`
-- `src/pages/HandText.tsx`
-- `src/pages/WritingErrorAdder.tsx`
-- `src/pages/SimilarityChecker.tsx`
-- All PDF tools in `src/components/pdf/tools/*` via a shared injection in `PDFToolLayout.tsx`'s `success` slot
-
-Wrap download triggers with `useDownloadWithAd` in:
-- `src/components/pdf/DownloadResultButton.tsx` (covers all PDF tools)
-- `src/components/ResultCard.tsx` and `src/components/BatchList.tsx` (covers metadata stripper)
-- `FileConverter.tsx`'s "Download" and "Download all" handlers
-- `MediaCompressor`, `ImageUpscaler`, `BackgroundRemover` download buttons
-
-### 4. Config & UX safety
-- **`src/config/ads.ts`** — single file holding the three Adsterra keys + an `ADS_ENABLED` boolean, so you can kill-switch if needed.
-- **Frequency cap**: popunder fires at most once per 30 seconds (sessionStorage timestamp) so a user converting 20 files doesn't get 20 popunders → AdBlock + bounce.
-- **No ads on the Home/search page** — keeps first impression clean.
-- **Tiny footer line**: "This site is supported by ads." added to `Home.tsx` footer.
-
-### 5. What I need from you before building
-Just the three Adsterra ad keys (banner, popunder, social bar). Once you have them, paste them in chat and I'll drop them into `src/config/ads.ts`.
-
-### Realistic expectations
-With Adsterra on a tools site, expect **~$1–4 per 1,000 page views**, heavily skewed by popunder fill. Earnings scale with traffic, not directly with conversions. If after a few weeks revenue feels low, the better long-term play is a "Pro" tier via Lovable Payments (remove ads + higher file limits) — I can add that later.
+## Notes / limits
+- All heavy audio extraction runs client-side (privacy + saves credits).
+- Transcription uses Lovable AI (no extra keys needed); if credits exhausted, show a clear billing error.
+- No changes to existing tools or theming.
