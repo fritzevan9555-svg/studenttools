@@ -27,13 +27,21 @@ const loadFrom = async (
   base: string,
   ff: FFmpeg,
   mt: boolean,
+  useBlob: boolean,
 ) => {
-  const files: { coreURL: string; wasmURL: string; workerURL?: string } = {
-    coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
-    wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
-  };
+  const files: { coreURL: string; wasmURL: string; workerURL?: string } = useBlob
+    ? {
+        coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
+        wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
+      }
+    : {
+        coreURL: `${base}/ffmpeg-core.js`,
+        wasmURL: `${base}/ffmpeg-core.wasm`,
+      };
   if (mt) {
-    files.workerURL = await toBlobURL(`${base}/ffmpeg-core.worker.js`, "text/javascript");
+    files.workerURL = useBlob
+      ? await toBlobURL(`${base}/ffmpeg-core.worker.js`, "text/javascript")
+      : `${base}/ffmpeg-core.worker.js`;
   }
   await ff.load(files);
 };
