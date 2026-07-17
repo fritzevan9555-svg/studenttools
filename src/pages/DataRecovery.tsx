@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowLeft, Download, LifeBuoy, Loader2, Sparkles, CheckCircle2, AlertCircle, Circle, XCircle, Upload } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Download, LifeBuoy, Loader2, Sparkles, CheckCircle2, AlertCircle, Circle, XCircle, Upload, Save, Share2, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
-import { downloadBlob, formatBytes, sanitizeDownloadName } from "@/lib/pdf-utils";
+import { formatBytes, sanitizeDownloadName } from "@/lib/pdf-utils";
 import { detectKind } from "@/lib/recovery/detect";
 import { recoverPdf } from "@/lib/recovery/pdf";
 import { recoverDocx } from "@/lib/recovery/docx";
 import { recoverSpreadsheet } from "@/lib/recovery/spreadsheet";
 import { recoverImage } from "@/lib/recovery/image";
 import type { RecoveryFileKind, RecoveryResult, RecoveryStep } from "@/lib/recovery/types";
+import { loadRecoveryDownloadBundle, openRecoverySavePage, type RecoveryDownloadItem } from "@/lib/recovery/download-store";
 import { supabase } from "@/integrations/supabase/client";
 
 const KIND_LABEL: Record<RecoveryFileKind, string> = {
@@ -32,7 +33,21 @@ const StatusIcon = ({ status }: { status: RecoveryStep["status"] }) => {
   return <Circle className="w-4 h-4 text-muted-foreground/60" />;
 };
 
-const DirectDownloadButton = ({
+const shareFile = async (blob: Blob, filename: string) => {
+  const nav = navigator as Navigator & {
+    canShare?: (data: ShareData) => boolean;
+    share?: (data: ShareData) => Promise<void>;
+  };
+
+  if (!nav.share || !nav.canShare || typeof File === "undefined") return false;
+
+  const fileToShare = new File([blob], filename, { type: blob.type || "application/octet-stream" });
+  if (!nav.canShare({ files: [fileToShare] })) return false;
+  await nav.share({ files: [fileToShare], title: filename });
+  return true;
+};
+
+const RecoveryDownloadButton = ({
   blob,
   filename,
   label,
@@ -42,57 +57,147 @@ const DirectDownloadButton = ({
   label?: string;
 }) => {
   const safeName = sanitizeDownloadName(filename);
-  const [href, setHref] = useState<string>("");
+  const [busy, setBusy] = useState(false);
+  const [fallbackUrl, setFallbackUrl] = useState<string>("");
 
-  useEffect(() => {
-    const url = URL.createObjectURL(blob);
-    setHref(url);
-    return () => URL.revokeObjectURL(url);
-  }, [blob]);
-
-  const handleClick = async (event: React.MouseEvent<HTMLAnchorElement>) => {
-    const nav = navigator as Navigator & {
-      canShare?: (data: ShareData) => boolean;
-      share?: (data: ShareData) => Promise<void>;
-    };
-    const isTouchDevice = navigator.maxTouchPoints > 0;
-
-    if (isTouchDevice && nav.share && nav.canShare && typeof File !== "undefined") {
-      try {
-        const fileToShare = new File([blob], safeName, { type: blob.type || "application/octet-stream" });
-        if (nav.canShare({ files: [fileToShare] })) {
-          event.preventDefault();
-          await nav.share({ files: [fileToShare], title: safeName });
-          return;
-        }
-      } catch {
-        // Fall through to the native <a download> behavior.
+  const handleSave = async () => {
+    setBusy(true);
+    try {
+      if (navigator.maxTouchPoints > 0 && await shareFile(blob, safeName)) {
+        toast.success(`Ready to save ${safeName}.`);
+        return;
       }
-    }
 
-    if (!href) {
-      event.preventDefault();
-      downloadBlob(blob, safeName);
-      return;
+      const { url, popupOpened } = await openRecoverySavePage([{ blob, filename: safeName }]);
+      setFallbackUrl(url);
+      toast.success(popupOpened ? "Save tab opened." : "Tap Open save page to finish saving.");
+    } catch (e) {
+      toast.error("Could not prepare download: " + (e as Error).message);
+    } finally {
+      setBusy(false);
     }
-
-    toast.success(`Downloading ${safeName}…`);
   };
 
   return (
-    <Button
-      variant="secondary"
-      size="sm"
-      asChild
-    >
-      <a href={href || "#"} download={safeName} onClick={handleClick}>
-        <Download className="w-4 h-4" /> {label ?? safeName}
-      </a>
-    </Button>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="secondary" size="sm" onClick={handleSave} disabled={busy}>
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+        {label ?? safeName}
+      </Button>
+      {fallbackUrl && (
+        <Button variant="outline" size="sm" asChild>
+          <a href={fallbackUrl} target="_blank" rel="noopener noreferrer">
+            <ExternalLink className="w-4 h-4" /> Open save page
+          </a>
+        </Button>
+      )}
+    </div>
+  );
+};
+
+const RecoverySavePage = ({ bundleId }: { bundleId: string }) => {
+  const [items, setItems] = useState<RecoveryDownloadItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [urls, setUrls] = useState<{ filename: string; url: string; blob: Blob }[]>([]);
+
+  useEffect(() => {
+    document.title = "Save recovered file — StudentTools";
+    let alive = true;
+    loadRecoveryDownloadBundle(bundleId)
+      .then((loaded) => {
+        if (!alive) return;
+        setItems(loaded);
+      })
+      .catch((e) => alive && setError((e as Error).message))
+      .finally(() => alive && setLoading(false));
+    return () => { alive = false; };
+  }, [bundleId]);
+
+  useEffect(() => {
+    const next = items.map((item) => ({
+      filename: sanitizeDownloadName(item.filename),
+      blob: item.blob,
+      url: URL.createObjectURL(item.blob),
+    }));
+    setUrls(next);
+    return () => next.forEach((item) => URL.revokeObjectURL(item.url));
+  }, [items]);
+
+  const handleShare = async (item: { blob: Blob; filename: string }) => {
+    try {
+      if (await shareFile(item.blob, item.filename)) toast.success("Save/share sheet opened.");
+      else toast.error("Sharing is not supported on this browser. Use Download instead.");
+    } catch (e) {
+      toast.error("Share failed: " + (e as Error).message);
+    }
+  };
+
+  return (
+    <div className="min-h-screen relative overflow-x-clip">
+      <div className="pointer-events-none fixed inset-0 -z-10">
+        <div className="aurora" />
+        <div className="grid-pattern absolute inset-0 opacity-60" />
+        <div className="noise" />
+      </div>
+      <main className="container max-w-2xl py-12 space-y-6">
+        <Button variant="ghost" size="sm" asChild className="-ml-2">
+          <Link to="/data-recovery"><ArrowLeft className="w-4 h-4" /> Data Recovery</Link>
+        </Button>
+        <div className="flex items-start gap-4">
+          <div className="w-14 h-14 rounded-2xl flex items-center justify-center shrink-0" style={{ background: "var(--gradient-gold)" }}>
+            <Download className="w-6 h-6 text-[hsl(220_22%_8%)]" />
+          </div>
+          <div>
+            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight">Save recovered file</h1>
+            <p className="text-muted-foreground mt-1">Use the buttons below from this full page to save the recovered output.</p>
+          </div>
+        </div>
+
+        <div className="glass rounded-2xl p-5 space-y-4">
+          {loading && (
+            <div className="flex items-center gap-3 text-sm text-muted-foreground">
+              <Loader2 className="w-4 h-4 animate-spin" /> Preparing recovered file…
+            </div>
+          )}
+          {error && (
+            <div className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive/90">
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" /> {error}
+            </div>
+          )}
+          {!loading && !error && urls.map((item) => (
+            <div key={item.filename} className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-border p-4">
+              <div className="flex-1 min-w-0">
+                <p className="font-medium truncate">{item.filename}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{formatBytes(item.blob.size)}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" asChild>
+                  <a href={item.url} download={item.filename}>
+                    <Download className="w-4 h-4" /> Download
+                  </a>
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => handleShare(item)}>
+                  <Share2 className="w-4 h-4" /> Share / Save
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </main>
+    </div>
   );
 };
 
 const DataRecovery = () => {
+  const [searchParams] = useSearchParams();
+  const recoverySaveId = searchParams.get("recoverySave");
+
+  if (recoverySaveId) return <RecoverySavePage bundleId={recoverySaveId} />;
+  return <DataRecoveryTool />;
+};
+
+const DataRecoveryTool = () => {
   const [file, setFile] = useState<File | null>(null);
   const [kind, setKind] = useState<RecoveryFileKind>("unknown");
   const [deepRepair, setDeepRepair] = useState(false);
@@ -373,7 +478,7 @@ const DataRecovery = () => {
             {result.outputs.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {result.outputs.map((o) => (
-                  <DirectDownloadButton key={o.filename} blob={o.blob} filename={o.filename} />
+                  <RecoveryDownloadButton key={o.filename} blob={o.blob} filename={o.filename} />
                 ))}
               </div>
             )}
@@ -401,7 +506,7 @@ const DataRecovery = () => {
                   {aiText}
                 </pre>
                 <div className="mt-2">
-                  <DirectDownloadButton
+                  <RecoveryDownloadButton
                     blob={new Blob([aiText], { type: "text/plain" })}
                     filename={`${file?.name || "recovered"}.ai.txt`}
                     label="Download AI text"
