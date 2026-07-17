@@ -18,6 +18,7 @@ import FileConverter from "./pages/FileConverter.tsx";
 import VideoEditor from "./pages/VideoEditor.tsx";
 import PptGenerator from "./pages/PptGenerator.tsx";
 import VideoTranscript from "./pages/VideoTranscript.tsx";
+import DataRecovery from "./pages/DataRecovery.tsx";
 import { AdsterraSocialBar } from "./components/ads/AdsterraSocialBar";
 
 const queryClient = new QueryClient();
@@ -47,6 +48,7 @@ const App = () => (
           <Route path="/video-editor" element={<VideoEditor />} />
           <Route path="/ppt-generator" element={<PptGenerator />} />
           <Route path="/video-transcript" element={<VideoTranscript />} />
+          <Route path="/data-recovery" element={<DataRecovery />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
