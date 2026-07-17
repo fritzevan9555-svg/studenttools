@@ -93,8 +93,12 @@ export function parsePageRanges(input: string, totalPages?: number): RangeParseR
   return { pages, groups };
 }
 
+export function sanitizeDownloadName(filename: string) {
+  return (filename || "download").replace(/[\\/:*?"<>|]+/g, "_").replace(/^[~$._\s]+/, "") || "download";
+}
+
 export function downloadBlob(blob: Blob, filename: string) {
-  const safeName = (filename || "download").replace(/[\\/:*?"<>|]+/g, "_").replace(/^[~$._\s]+/, "") || "download";
+  const safeName = sanitizeDownloadName(filename);
   // IE / old Edge
   const navAny = navigator as unknown as { msSaveOrOpenBlob?: (b: Blob, n: string) => void };
   if (typeof navAny.msSaveOrOpenBlob === "function") {

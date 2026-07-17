@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
-import { downloadBlob, formatBytes } from "@/lib/pdf-utils";
+import { downloadBlob, formatBytes, sanitizeDownloadName } from "@/lib/pdf-utils";
 import { detectKind } from "@/lib/recovery/detect";
 import { recoverPdf } from "@/lib/recovery/pdf";
 import { recoverDocx } from "@/lib/recovery/docx";
@@ -30,6 +30,46 @@ const StatusIcon = ({ status }: { status: RecoveryStep["status"] }) => {
   if (status === "failed") return <XCircle className="w-4 h-4 text-destructive" />;
   if (status === "skipped") return <Circle className="w-4 h-4 text-muted-foreground/40" />;
   return <Circle className="w-4 h-4 text-muted-foreground/60" />;
+};
+
+const DirectDownloadButton = ({
+  blob,
+  filename,
+  label,
+}: {
+  blob: Blob;
+  filename: string;
+  label?: string;
+}) => {
+  const [url, setUrl] = useState("");
+  const safeName = useMemo(() => sanitizeDownloadName(filename), [filename]);
+
+  useEffect(() => {
+    const nextUrl = URL.createObjectURL(blob);
+    setUrl(nextUrl);
+    return () => URL.revokeObjectURL(nextUrl);
+  }, [blob]);
+
+  if (!url) {
+    return (
+      <Button type="button" variant="secondary" size="sm" disabled>
+        <Download className="w-4 h-4" /> Preparing download…
+      </Button>
+    );
+  }
+
+  return (
+    <Button type="button" variant="secondary" size="sm" asChild>
+      <a
+        href={url}
+        download={safeName}
+        type={blob.type || undefined}
+        onClick={() => toast.success(`Download started: ${safeName}`)}
+      >
+        <Download className="w-4 h-4" /> {label ?? safeName}
+      </a>
+    </Button>
+  );
 };
 
 const DataRecovery = () => {
@@ -313,9 +353,7 @@ const DataRecovery = () => {
             {result.outputs.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {result.outputs.map((o) => (
-                  <Button key={o.filename} variant="secondary" size="sm" onClick={() => downloadBlob(o.blob, o.filename)}>
-                    <Download className="w-4 h-4" /> {o.filename}
-                  </Button>
+                  <DirectDownloadButton key={o.filename} blob={o.blob} filename={o.filename} />
                 ))}
               </div>
             )}
@@ -343,18 +381,11 @@ const DataRecovery = () => {
                   {aiText}
                 </pre>
                 <div className="mt-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      downloadBlob(
-                        new Blob([aiText], { type: "text/plain" }),
-                        `${file?.name || "recovered"}.ai.txt`,
-                      )
-                    }
-                  >
-                    <Download className="w-4 h-4" /> Download AI text
-                  </Button>
+                  <DirectDownloadButton
+                    blob={new Blob([aiText], { type: "text/plain" })}
+                    filename={`${file?.name || "recovered"}.ai.txt`}
+                    label="Download AI text"
+                  />
                 </div>
               </div>
             )}
