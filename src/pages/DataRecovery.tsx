@@ -367,4 +367,49 @@ const DataRecovery = () => {
   );
 };
 
+const RecoveryDropzone = ({ onFiles, disabled }: { onFiles: (f: File[]) => void; disabled?: boolean }) => {
+  const [drag, setDrag] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div
+      onDragOver={(e) => { e.preventDefault(); if (!disabled) setDrag(true); }}
+      onDragLeave={() => setDrag(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDrag(false);
+        if (disabled) return;
+        const files = Array.from(e.dataTransfer.files ?? []);
+        if (files.length) onFiles(files);
+      }}
+      onClick={() => !disabled && inputRef.current?.click()}
+      role="button"
+      tabIndex={0}
+      className={`relative w-full rounded-3xl border-2 border-dashed p-10 sm:p-16 cursor-pointer transition-all bg-card/60 backdrop-blur-sm ${drag ? "border-[hsl(var(--accent))] bg-[hsl(var(--accent)/0.05)] scale-[1.01]" : "border-border hover:border-[hsl(var(--accent)/0.6)]"} ${disabled ? "opacity-60 pointer-events-none" : ""}`}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".pdf,.docx,.doc,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp,.bmp,.gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/*"
+        className="hidden"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          if (files.length) onFiles(files);
+          e.target.value = "";
+        }}
+      />
+      <div className="flex flex-col items-center text-center gap-4">
+        <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: "var(--gradient-gold)" }}>
+          <Upload className="w-8 h-8 text-[hsl(220_22%_8%)]" />
+        </div>
+        <div>
+          <h3 className="text-xl font-semibold">Drop a corrupt file</h3>
+          <p className="text-muted-foreground mt-1 text-sm">
+            or <span className="text-[hsl(var(--accent))] font-medium">click to browse</span> · PDF, DOCX, XLSX, CSV, JPG, PNG · up to 100 MB
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export default DataRecovery;
