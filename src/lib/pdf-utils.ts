@@ -94,15 +94,33 @@ export function parsePageRanges(input: string, totalPages?: number): RangeParseR
 }
 
 export function downloadBlob(blob: Blob, filename: string) {
+  const safeName = (filename || "download").replace(/[\\/:*?"<>|]+/g, "_").replace(/^[~$._\s]+/, "") || "download";
+  // IE / old Edge
+  const navAny = navigator as unknown as { msSaveOrOpenBlob?: (b: Blob, n: string) => void };
+  if (typeof navAny.msSaveOrOpenBlob === "function") {
+    navAny.msSaveOrOpenBlob(blob, safeName);
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  a.download = safeName;
+  a.rel = "noopener";
+  a.target = "_self";
+  a.style.display = "none";
   document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  try {
+    a.click();
+  } catch {
+    // Fallback: dispatch a synthetic click event
+    a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+  }
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 2000);
 }
+
 
 export function baseName(name: string): string {
   return name.replace(/\.pdf$/i, "") || "document";
