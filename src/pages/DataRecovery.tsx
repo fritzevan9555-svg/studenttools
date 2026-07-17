@@ -42,18 +42,52 @@ const DirectDownloadButton = ({
   label?: string;
 }) => {
   const safeName = sanitizeDownloadName(filename);
+  const [href, setHref] = useState<string>("");
+
+  useEffect(() => {
+    const url = URL.createObjectURL(blob);
+    setHref(url);
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
+
+  const handleClick = async (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const nav = navigator as Navigator & {
+      canShare?: (data: ShareData) => boolean;
+      share?: (data: ShareData) => Promise<void>;
+    };
+    const isTouchDevice = navigator.maxTouchPoints > 0;
+
+    if (isTouchDevice && nav.share && nav.canShare && typeof File !== "undefined") {
+      try {
+        const fileToShare = new File([blob], safeName, { type: blob.type || "application/octet-stream" });
+        if (nav.canShare({ files: [fileToShare] })) {
+          event.preventDefault();
+          await nav.share({ files: [fileToShare], title: safeName });
+          return;
+        }
+      } catch {
+        // Fall through to the native <a download> behavior.
+      }
+    }
+
+    if (!href) {
+      event.preventDefault();
+      downloadBlob(blob, safeName);
+      return;
+    }
+
+    toast.success(`Downloading ${safeName}…`);
+  };
 
   return (
     <Button
-      type="button"
       variant="secondary"
       size="sm"
-      onClick={() => {
-        downloadBlob(blob, safeName);
-        toast.success(`Saving ${safeName}…`);
-      }}
+      asChild
     >
-      <Download className="w-4 h-4" /> {label ?? safeName}
+      <a href={href || "#"} download={safeName} onClick={handleClick}>
+        <Download className="w-4 h-4" /> {label ?? safeName}
+      </a>
     </Button>
   );
 };
