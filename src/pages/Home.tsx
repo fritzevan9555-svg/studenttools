@@ -4,7 +4,7 @@ import { motion, useMotionValue, useSpring, useTransform, useScroll } from "fram
 import {
   ShieldCheck, ImageIcon, FileText, ArrowRight, Lock, FileVideo, PencilLine,
   Sparkles, TypeIcon, Search, Scissors, Maximize2, Wand2, GraduationCap, Menu, X, Repeat, Film,
-  Presentation, Mic,
+  Presentation, Mic, LifeBuoy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -541,6 +541,14 @@ const TOOLS = [
     description: "Upload a video or audio file and get a transcript in 25+ languages, incl. Indonesian.",
     long: "Extract audio in your browser, then transcribe to text using AI. Supports Bahasa Indonesia, English and 25+ other languages, with timestamped .srt and plain .txt exports.",
     cta: "Open transcriber",
+  },
+  {
+    to: "/data-recovery",
+    icon: LifeBuoy,
+    title: "Data Recovery",
+    description: "Salvage content from corrupt PDF, Word, Excel, CSV, JPG and PNG files.",
+    long: "When a file refuses to open, Data Recovery salvages every readable byte — pages, sheets, paragraphs or pixels — and rebuilds a clean copy. Optional AI deep repair reconstructs missing spans from what could be read.",
+    cta: "Open recovery",
   },
 ] as const;
 
