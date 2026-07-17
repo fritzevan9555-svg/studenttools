@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
-import { downloadBlob, formatBytes, sanitizeDownloadName } from "@/lib/pdf-utils";
+import { formatBytes, sanitizeDownloadName } from "@/lib/pdf-utils";
 import { detectKind } from "@/lib/recovery/detect";
 import { recoverPdf } from "@/lib/recovery/pdf";
 import { recoverDocx } from "@/lib/recovery/docx";
@@ -192,6 +192,12 @@ const RecoverySavePage = ({ bundleId }: { bundleId: string }) => {
 const DataRecovery = () => {
   const [searchParams] = useSearchParams();
   const recoverySaveId = searchParams.get("recoverySave");
+
+  if (recoverySaveId) return <RecoverySavePage bundleId={recoverySaveId} />;
+  return <DataRecoveryTool />;
+};
+
+const DataRecoveryTool = () => {
   const [file, setFile] = useState<File | null>(null);
   const [kind, setKind] = useState<RecoveryFileKind>("unknown");
   const [deepRepair, setDeepRepair] = useState(false);
@@ -201,8 +207,6 @@ const DataRecovery = () => {
   const [aiText, setAiText] = useState<string | null>(null);
   const [aiRunning, setAiRunning] = useState(false);
   const cancelRef = useRef(false);
-
-  if (recoverySaveId) return <RecoverySavePage bundleId={recoverySaveId} />;
 
   useEffect(() => {
     document.title = "Data Recovery — StudentTools";
