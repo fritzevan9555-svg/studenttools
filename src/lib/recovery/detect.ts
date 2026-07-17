@@ -35,5 +35,11 @@ export async function detectKind(file: File): Promise<RecoveryFileKind> {
 }
 
 export function baseName(name: string) {
-  return name.replace(/\.[^./\\]+$/, "") || "file";
+  const stripped = name.replace(/\.[^./\\]+$/, "") || "file";
+  // Strip Office lockfile prefix (~$) and other leading junk that mobile
+  // browsers refuse to download, then sanitize unsafe path chars.
+  return stripped
+    .replace(/^[~$._\s]+/, "")
+    .replace(/[\\/:*?"<>|]+/g, "_")
+    .trim() || "recovered";
 }
