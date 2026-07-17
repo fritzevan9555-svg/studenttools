@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Download, LifeBuoy, Loader2, Sparkles, CheckCircle2, AlertCircle, Circle, XCircle, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
