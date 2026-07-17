@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Download, LifeBuoy, Loader2, Sparkles, CheckCircle2, AlertCircle, Circle, XCircle } from "lucide-react";
+import { ArrowLeft, Download, LifeBuoy, Loader2, Sparkles, CheckCircle2, AlertCircle, Circle, XCircle, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Dropzone } from "@/components/Dropzone";
 import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 import { downloadBlob, formatBytes } from "@/lib/pdf-utils";
 import { detectKind } from "@/lib/recovery/detect";
@@ -184,10 +183,7 @@ const DataRecovery = () => {
         </div>
 
         {!file ? (
-          <Dropzone
-            onFiles={onFiles}
-            disabled={running}
-          />
+          <RecoveryDropzone onFiles={onFiles} disabled={running} />
         ) : (
           <div className="glass rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center gap-4">
             <div className="flex-1">
