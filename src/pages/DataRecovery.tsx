@@ -502,7 +502,6 @@ const DataRecovery = () => {
                   {aiText}
                 </pre>
                 <div className="mt-2">
-                  <DirectDownloadButton
                   <RecoveryDownloadButton
                     blob={new Blob([aiText], { type: "text/plain" })}
                     filename={`${file?.name || "recovered"}.ai.txt`}
