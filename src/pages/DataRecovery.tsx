@@ -41,33 +41,19 @@ const DirectDownloadButton = ({
   filename: string;
   label?: string;
 }) => {
-  const [url, setUrl] = useState("");
-  const safeName = useMemo(() => sanitizeDownloadName(filename), [filename]);
-
-  useEffect(() => {
-    const nextUrl = URL.createObjectURL(blob);
-    setUrl(nextUrl);
-    return () => URL.revokeObjectURL(nextUrl);
-  }, [blob]);
-
-  if (!url) {
-    return (
-      <Button type="button" variant="secondary" size="sm" disabled>
-        <Download className="w-4 h-4" /> Preparing download…
-      </Button>
-    );
-  }
+  const safeName = sanitizeDownloadName(filename);
 
   return (
-    <Button type="button" variant="secondary" size="sm" asChild>
-      <a
-        href={url}
-        download={safeName}
-        type={blob.type || undefined}
-        onClick={() => toast.success(`Download started: ${safeName}`)}
-      >
-        <Download className="w-4 h-4" /> {label ?? safeName}
-      </a>
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      onClick={() => {
+        downloadBlob(blob, safeName);
+        toast.success(`Saving ${safeName}…`);
+      }}
+    >
+      <Download className="w-4 h-4" /> {label ?? safeName}
     </Button>
   );
 };

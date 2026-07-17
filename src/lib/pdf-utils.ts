@@ -113,16 +113,27 @@ export function downloadBlob(blob: Blob, filename: string) {
   a.target = "_self";
   a.style.display = "none";
   document.body.appendChild(a);
+  const isFramedPreview = window.self !== window.top;
   try {
     a.click();
   } catch {
     // Fallback: dispatch a synthetic click event
     a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
   }
+
+  // Some mobile browsers and embedded previews acknowledge the click but block
+  // iframe downloads. Opening the object URL from the same user gesture gives the
+  // browser a top-level file view/save path instead of silently doing nothing.
+  if (isFramedPreview) {
+    setTimeout(() => {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }, 120);
+  }
+
   setTimeout(() => {
     a.remove();
     URL.revokeObjectURL(url);
-  }, 2000);
+  }, isFramedPreview ? 60000 : 5000);
 }
 
 
