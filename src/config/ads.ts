@@ -4,7 +4,7 @@
  * Set ADS_ENABLED = false to kill all ads instantly.
  */
 
-export const ADS_ENABLED = true;
+export const ADS_ENABLED = false;
 
 /** Delay before starting the actual download (ms). */
 export const DOWNLOAD_AD_DELAY_MS = 0;
