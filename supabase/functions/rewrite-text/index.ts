@@ -234,7 +234,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    for (const p of providers) {
+    for (const p of rewritten ? [] : providers) {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (p.name === "lovable") headers["Lovable-API-Key"] = p.key;
       else headers["Authorization"] = `Bearer ${p.key}`;
