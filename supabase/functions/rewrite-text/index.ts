@@ -251,7 +251,7 @@ Deno.serve(async (req) => {
     // Multi-stage translation-pivot humanizer (adapted from anasu1/text-humanizer)
     if (opts.rewriteType === "humanize") {
       try {
-        rewritten = await humanizePipeline(text, providers, opts.language);
+        rewritten = await humanizePipeline(text, providers, opts.language, opts.strength);
       } catch (e) {
         lastError = { status: 502, message: e instanceof Error ? e.message : "Humanizer pipeline failed." };
       }
