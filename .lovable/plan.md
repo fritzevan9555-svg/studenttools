@@ -1,76 +1,28 @@
+# More language passes in the humanizer
 
-# Data Recovery — plan
+Extend the pivot chain in `supabase/functions/rewrite-text/index.ts` → `humanizePipeline` so the text passes through more languages before being reconstructed. Each additional hop introduces more syntactic distortion, which the final LLM pass then smooths out.
 
-A new tool section that accepts a broken file, tries to salvage everything readable, and outputs a fresh clean file. Client-side first for privacy and speed, with an optional "Deep repair (AI)" toggle that calls an edge function for tricky cases.
+## New pivot chain
 
-## User flow
+Current: source → (LLM rewrite to Chinese) → Turkish → Japanese → (LLM reconstruct)
 
-1. Open **Data Recovery** from Home (new card) or `/data-recovery`.
-2. Drop a corrupt file (PDF, DOCX/DOC, XLSX/XLS/CSV, or JPG/PNG). Auto-detect type by extension + magic bytes.
-3. UI shows detected type, file size, and a **Deep repair (AI)** toggle (off by default).
-4. Click **Recover** → progress log streams each recovery step ("Scanning xref", "Rebuilding sheet 2", "Re-encoding pixel data"…).
-5. On success: preview of salvaged content (text preview / sheet table / image) + download of the rebuilt file (`myfile.recovered.pdf`, `.docx`, `.xlsx`, `.png`) and a `.txt` fallback with raw extracted text.
-6. `PostProcessAdCard` under the result, matching other tools.
+Proposed: source → (LLM rewrite to Chinese `zh-CN`) → Turkish `tr` → Japanese `ja` → Finnish `fi` → Arabic `ar` → German `de` → Vietnamese `vi` → back to source language `en` (as a normalization hop) → (LLM reconstruct to original language)
 
-## Recovery strategies (salvage + rebuild)
+Languages chosen deliberately to span very different grammatical families (SOV, VSO, agglutinative, Semitic, tonal-adjacent) so each step actually reshuffles structure instead of round-tripping to near-identical output.
 
-Each type runs a chain of attempts; first that yields usable output wins. All strategies produce a **new file**, never in-place patching.
+## How it will be built
 
-### PDF
-- Attempt 1: `pdf-lib` load with `ignoreEncryption + throwOnInvalidObject:false`, re-serialize.
-- Attempt 2: `pdfjs-dist` page-by-page render → embed pages as JPEG into a new `pdf-lib` document (reuses existing `compressPdf` rasterization path in `src/lib/pdf-utils.ts`).
-- Attempt 3: raw text sweep — scan bytes for `stream…endstream` and text operators, extract readable strings → build a text-only PDF via `pdf-lib`.
-- Always also emit `.txt` with all extracted text.
+- Replace the fixed 2-hop block with a `PIVOT_CHAIN: Array<[from, to]>` array and a loop that calls `googleTranslate` for each pair.
+- Each hop is wrapped in `try/catch`; on failure the loop keeps the last successful text and continues (same graceful-degradation behavior as today).
+- Keep the 1800-char chunking already in `googleTranslate` — no change needed.
+- Keep the final LLM reconstruction prompt unchanged; it already receives the ORIGINAL + noisy pivoted version and rebuilds in the source language.
+- No new secrets, no new dependencies, no client changes.
 
-### DOCX / DOC
-- Attempt 1: `mammoth.extractRawText` on the uploaded buffer.
-- Attempt 2: unzip with `jszip`, read `word/document.xml` manually, strip tags → text.
-- Attempt 3 (`.doc` legacy or unreadable zip): byte-level printable-ASCII/UTF-16 sweep.
-- Rebuild: write a clean `.docx` using the `docx` npm package (paragraphs from salvaged text, preserving blank-line breaks).
+## Trade-offs
 
-### XLSX / XLS / CSV
-- Attempt 1: `xlsx` (SheetJS) `read` with `{ cellStyles:false, cellFormula:false, WTF:true }` — SheetJS already recovers many malformed workbooks.
-- Attempt 2: for xlsx, unzip and re-read each `xl/worksheets/sheet*.xml` individually, skipping ones that throw; merge surviving sheets.
-- Attempt 3: CSV fallback — regex-scan bytes for delimited rows.
-- Rebuild: `XLSX.write` a fresh `.xlsx` from salvaged sheets + a CSV per sheet.
+- Each extra hop adds ~300–800 ms of latency against the free Google Translate endpoint. 7 hops ≈ +3–5 s total; acceptable for the humanize mode which already runs an LLM twice.
+- More hops = more meaning drift risk, but the final LLM pass is explicitly instructed to preserve facts/numbers/quotes from the ORIGINAL, so drift is corrected at the end.
 
-### JPG / PNG
-- Attempt 1: decode with `createImageBitmap`, re-encode via canvas to a clean PNG/JPEG.
-- Attempt 2: on decode failure, search for a valid SOI/IHDR marker and re-parse from that offset; retry decode on the truncated buffer.
-- Attempt 3: partial-decode — if the browser renders a partial image, capture whatever pixels arrived.
+## Files
 
-## Deep repair (AI, optional)
-
-When toggled on and local strategies produced only fragments (or user requests it):
-
-- New edge function `recover-file` (Deno / Supabase) receives the salvaged raw text + file type.
-- Uses the existing Groq → Gemini fallback pattern already used by `rewrite-text` (no new secrets, no Lovable AI credits unless the user has none of their own):
-  - System prompt: "Reconstruct the most likely original document from these salvaged fragments. Do not invent facts; mark uncertain spans with […]."
-- Response is merged back into the rebuilt file (paragraphs for DOCX, cell values for XLSX, text stream for PDF).
-- Client keeps a "local only" copy alongside the AI version so the user can compare.
-
-Standard edge-function rules apply: CORS via `npm:@supabase/supabase-js@2/cors`, zod validation on body, 25 MB guard, graceful 402/429 messages.
-
-## Files to add / change
-
-New:
-- `src/pages/DataRecovery.tsx` — page, dropzone, options, progress log, results, downloads.
-- `src/lib/recovery/detect.ts` — magic-byte + extension detection.
-- `src/lib/recovery/pdf.ts` — PDF chain.
-- `src/lib/recovery/docx.ts` — DOCX/DOC chain.
-- `src/lib/recovery/spreadsheet.ts` — XLSX/XLS/CSV chain.
-- `src/lib/recovery/image.ts` — image chain.
-- `src/lib/recovery/types.ts` — shared `RecoveryResult`, `RecoveryStep` types.
-- `supabase/functions/recover-file/index.ts` — optional AI deep-repair.
-
-Changed:
-- `src/App.tsx` — add `/data-recovery` route.
-- `src/pages/Home.tsx` — new tool card ("Data Recovery — bring back corrupt files").
-
-Reused (no changes): `pdf-lib`, `pdfjs-dist`, `mammoth`, `xlsx`, `jszip`, `docx`, `Dropzone`, `PDFToolLayout`, `ProcessingProgress`, `PostProcessAdCard`, `downloadBlob` from `pdf-utils.ts`.
-
-## Non-goals
-
-- No encrypted-PDF password cracking.
-- No `.pptx` / `.key` / video container recovery in this pass (video already has its own tools).
-- No server-side storage — files stay in memory; edge function only sees the salvaged text, never the raw upload.
+- `supabase/functions/rewrite-text/index.ts` — expand `humanizePipeline` pivot chain only. No other files touched.

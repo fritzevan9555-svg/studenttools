@@ -152,22 +152,33 @@ async function humanizePipeline(text: string, providers: LLMProvider[], language
     text,
     1.1,
   );
-  // Step 2 — Chinese → Turkish via Google (syntactic distortion)
-  let step2 = "";
-  try { step2 = await googleTranslate(step1, "zh-CN", "tr"); } catch { step2 = step1; }
-  // Step 3 — Turkish → Japanese via Google (extra pivot, replaces optional DeepL step)
-  let step3 = "";
-  try { step3 = await googleTranslate(step2, "tr", "ja"); } catch { step3 = step2; }
-  // Step 4 — LLM reconstruction back to source language, cleaning translation artifacts
+  // Step 2 — extended pivot chain across diverse language families for maximal
+  // syntactic distortion. Each hop is best-effort: on failure we keep the last
+  // successful text and continue.
+  const PIVOT_CHAIN: Array<[string, string]> = [
+    ["zh-CN", "tr"], // Chinese → Turkish (agglutinative, SOV)
+    ["tr", "ja"],    // Turkish → Japanese (SOV, particles)
+    ["ja", "fi"],    // Japanese → Finnish (agglutinative, cases)
+    ["fi", "ar"],    // Finnish → Arabic (Semitic, VSO)
+    ["ar", "de"],    // Arabic → German (compound words, V2)
+    ["de", "vi"],    // German → Vietnamese (analytic, tonal)
+    ["vi", "en"],    // Vietnamese → English (normalization hop)
+  ];
+  let pivoted = step1;
+  for (const [from, to] of PIVOT_CHAIN) {
+    try { pivoted = await googleTranslate(pivoted, from, to); } catch { /* keep last */ }
+  }
+  // Final — LLM reconstruction back to source language, cleaning translation artifacts
   const targetLang = src === "auto" ? "the same language as the ORIGINAL text below" : src;
   const finalOut = await callLLM(
     providers,
     `You are a professional editor. You will receive an ORIGINAL text and a MACHINE-TRANSLATED noisy version of the same content that has been pivoted through several languages. Reconstruct a clean, natural, human-sounding version in ${targetLang}. Rules: preserve the original meaning, facts, names, numbers, and any quotations from the ORIGINAL exactly; do NOT invent information; vary sentence rhythm; remove translation artifacts and awkward phrasing; keep paragraph breaks. Return ONLY the reconstructed text, no preamble.`,
-    `ORIGINAL:\n${text}\n\nNOISY PIVOTED VERSION:\n${step3}`,
+    `ORIGINAL:\n${text}\n\nNOISY PIVOTED VERSION:\n${pivoted}`,
     0.75,
   );
   return finalOut;
 }
+
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
