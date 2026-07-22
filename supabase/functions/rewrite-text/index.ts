@@ -225,6 +225,15 @@ Deno.serve(async (req) => {
     let rewritten = "";
     let lastError: { status: number; message: string } | null = null;
 
+    // Multi-stage translation-pivot humanizer (adapted from anasu1/text-humanizer)
+    if (opts.rewriteType === "humanize") {
+      try {
+        rewritten = await humanizePipeline(text, providers, opts.language);
+      } catch (e) {
+        lastError = { status: 502, message: e instanceof Error ? e.message : "Humanizer pipeline failed." };
+      }
+    }
+
     for (const p of providers) {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (p.name === "lovable") headers["Lovable-API-Key"] = p.key;
