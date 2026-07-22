@@ -94,6 +94,81 @@ function changeLevel(orig: string, rewritten: string): string {
   return "strong";
 }
 
+// ─── Humanizer pipeline (adapted from github.com/anasu1/text-humanizer) ──────
+// Step 1: LLM rewrite with intermediate-language pivot
+// Step 2: Google Translate EN → TR (free endpoint) for syntactic distortion
+// Step 3: (skipped — DeepL optional in original) TR → JA via Google as extra pivot
+// Step 4: LLM reconstruction back into source language
+async function googleTranslate(text: string, source: string, target: string): Promise<string> {
+  const chunks: string[] = [];
+  const MAX = 1800;
+  for (let i = 0; i < text.length; i += MAX) chunks.push(text.slice(i, i + MAX));
+  const out: string[] = [];
+  for (const chunk of chunks) {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${source}&tl=${target}&dt=t&q=${encodeURIComponent(chunk)}`;
+    const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" } });
+    if (!res.ok) throw new Error(`translate ${source}->${target} failed: ${res.status}`);
+    const data = await res.json();
+    const translated = (data?.[0] ?? []).map((seg: unknown[]) => seg?.[0] ?? "").join("");
+    out.push(translated);
+  }
+  return out.join("");
+}
+
+type LLMProvider = { name: string; url: string; model: string; key: string };
+async function callLLM(providers: LLMProvider[], system: string, user: string, temperature = 0.9): Promise<string> {
+  let lastErr = "";
+  for (const p of providers) {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (p.name === "lovable") headers["Lovable-API-Key"] = p.key;
+    else headers["Authorization"] = `Bearer ${p.key}`;
+    const res = await fetch(p.url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: p.model,
+        messages: [{ role: "system", content: system }, { role: "user", content: user }],
+        temperature,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const out: string = (data?.choices?.[0]?.message?.content ?? "").replace(/^```[a-zA-Z]*\n?|\n?```$/g, "").trim();
+      if (out) return out;
+      lastErr = "empty response";
+      continue;
+    }
+    lastErr = `${p.name} ${res.status}: ${(await res.text()).slice(0, 160)}`;
+  }
+  throw new Error(lastErr || "all LLM providers failed");
+}
+
+async function humanizePipeline(text: string, providers: LLMProvider[], language: string): Promise<string> {
+  const src = language === "auto" ? "auto" : language.slice(0, 2).toLowerCase();
+  // Step 1 — rewrite + pivot to Chinese as intermediate representation
+  const step1 = await callLLM(
+    providers,
+    "You are a semantic-preserving rewriter. Rewrite the user's text with different sentence structures, varied phrasing, and reordered information flow — meaning, facts, names, numbers, and quotations must be preserved exactly. Then translate the rewritten version into natural, fluent Simplified Chinese. Output ONLY the Chinese translation, no preamble.",
+    text,
+    1.1,
+  );
+  // Step 2 — Chinese → Turkish via Google (syntactic distortion)
+  let step2 = "";
+  try { step2 = await googleTranslate(step1, "zh-CN", "tr"); } catch { step2 = step1; }
+  // Step 3 — Turkish → Japanese via Google (extra pivot, replaces optional DeepL step)
+  let step3 = "";
+  try { step3 = await googleTranslate(step2, "tr", "ja"); } catch { step3 = step2; }
+  // Step 4 — LLM reconstruction back to source language, cleaning translation artifacts
+  const targetLang = src === "auto" ? "the same language as the ORIGINAL text below" : src;
+  const finalOut = await callLLM(
+    providers,
+    `You are a professional editor. You will receive an ORIGINAL text and a MACHINE-TRANSLATED noisy version of the same content that has been pivoted through several languages. Reconstruct a clean, natural, human-sounding version in ${targetLang}. Rules: preserve the original meaning, facts, names, numbers, and any quotations from the ORIGINAL exactly; do NOT invent information; vary sentence rhythm; remove translation artifacts and awkward phrasing; keep paragraph breaks. Return ONLY the reconstructed text, no preamble.`,
+    `ORIGINAL:\n${text}\n\nNOISY PIVOTED VERSION:\n${step3}`,
+    0.75,
+  );
+  return finalOut;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -150,7 +225,16 @@ Deno.serve(async (req) => {
     let rewritten = "";
     let lastError: { status: number; message: string } | null = null;
 
-    for (const p of providers) {
+    // Multi-stage translation-pivot humanizer (adapted from anasu1/text-humanizer)
+    if (opts.rewriteType === "humanize") {
+      try {
+        rewritten = await humanizePipeline(text, providers, opts.language);
+      } catch (e) {
+        lastError = { status: 502, message: e instanceof Error ? e.message : "Humanizer pipeline failed." };
+      }
+    }
+
+    for (const p of rewritten ? [] : providers) {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (p.name === "lovable") headers["Lovable-API-Key"] = p.key;
       else headers["Authorization"] = `Bearer ${p.key}`;
