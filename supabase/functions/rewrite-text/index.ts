@@ -143,7 +143,7 @@ async function callLLM(providers: LLMProvider[], system: string, user: string, t
   throw new Error(lastErr || "all LLM providers failed");
 }
 
-async function humanizePipeline(text: string, providers: LLMProvider[], language: string): Promise<string> {
+async function humanizePipeline(text: string, providers: LLMProvider[], language: string, strength: Strength): Promise<string> {
   const src = language === "auto" ? "auto" : language.slice(0, 2).toLowerCase();
   // Step 1 — rewrite + pivot to Chinese as intermediate representation
   const step1 = await callLLM(
@@ -153,21 +153,33 @@ async function humanizePipeline(text: string, providers: LLMProvider[], language
     1.1,
   );
   // Step 2 — extended pivot chain across diverse language families for maximal
-  // syntactic distortion. Each hop is best-effort: on failure we keep the last
-  // successful text and continue.
-  const PIVOT_CHAIN: Array<[string, string]> = [
-    ["zh-CN", "tr"], // Chinese → Turkish (agglutinative, SOV)
-    ["tr", "ja"],    // Turkish → Japanese (SOV, particles)
-    ["ja", "fi"],    // Japanese → Finnish (agglutinative, cases)
-    ["fi", "ar"],    // Finnish → Arabic (Semitic, VSO)
-    ["ar", "de"],    // Arabic → German (compound words, V2)
-    ["de", "vi"],    // German → Vietnamese (analytic, tonal)
-    ["vi", "en"],    // Vietnamese → English (normalization hop)
+  // syntactic distortion. Chain length depends on strength:
+  //   light = 7 hops, balanced = 14 hops, strong = 21 hops.
+  // Diverse pool mixing scripts, word orders, and language families.
+  const POOL = [
+    "zh-CN", "tr", "ja", "fi", "ar", "de", "vi",
+    "ko", "sw", "hi", "el", "he", "th", "hu",
+    "is", "ms", "pl", "uk", "fa", "no", "en",
   ];
+  const hops = strength === "light" ? 7 : strength === "strong" ? 21 : 14;
+  const chain: Array<[string, string]> = [];
+  let prev = "zh-CN";
+  for (let i = 0; i < hops; i++) {
+    // pick next language from pool, skipping current; last hop lands on "en"
+    let next: string;
+    if (i === hops - 1) next = "en";
+    else {
+      next = POOL[(i + 1) % POOL.length];
+      if (next === prev) next = POOL[(i + 2) % POOL.length];
+    }
+    chain.push([prev, next]);
+    prev = next;
+  }
   let pivoted = step1;
-  for (const [from, to] of PIVOT_CHAIN) {
+  for (const [from, to] of chain) {
     try { pivoted = await googleTranslate(pivoted, from, to); } catch { /* keep last */ }
   }
+
   // Final — LLM reconstruction back to source language, cleaning translation artifacts
   const targetLang = src === "auto" ? "the same language as the ORIGINAL text below" : src;
   const finalOut = await callLLM(
