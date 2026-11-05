@@ -15,6 +15,7 @@ import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { extractTextFromFile, SUPPORTED_EXTS } from "@/lib/extractFileText";
 import { useDownloadWithAd } from "@/hooks/useDownloadWithAd";
+import { humanizeTurnitout } from "../../supabase/functions/rewrite-text/turnitout";
 import { PostProcessAdCard } from "@/components/ads/PostProcessAdCard";
 
 const MAX_CHARS = 5000;
@@ -148,6 +149,23 @@ export default function ParaphraserHumanizer() {
     setOutput("");
     setStats(null);
     try {
+      if (rewriteType === "humanize") {
+        const result = humanizeTurnitout(text);
+        setOutput(result.rewrittenText);
+        const rewrittenWords = result.rewrittenText.trim().split(/\s+/).filter(Boolean);
+        const originalWords = new Set(text.toLowerCase().split(/\s+/).filter(Boolean));
+        const overlap = rewrittenWords.filter(word => originalWords.has(word.toLowerCase())).length;
+        const ratio = rewrittenWords.length ? overlap / rewrittenWords.length : 1;
+        setStats({
+          originalWordCount: wordCount,
+          rewrittenWordCount: rewrittenWords.length,
+          changeLevel: result.replacementCount === 0 ? "none" : ratio > 0.85 ? "light" : ratio > 0.6 ? "moderate" : "strong",
+        });
+        if (result.replacementCount === 0) {
+          toast({ title: "No matching phrases", description: "Turnitout’s published English phrase rules left this text unchanged." });
+        }
+        return;
+      }
       const { data, error } = await supabase.functions.invoke("rewrite-text", {
         body: {
           text,
@@ -254,6 +272,7 @@ export default function ParaphraserHumanizer() {
                 </SelectContent>
               </Select>
             </div>
+            {rewriteType !== "humanize" && <>
             <div className="space-y-1.5">
               <Label className="text-xs uppercase tracking-wider text-muted-foreground">Strength</Label>
               <Select value={strength} onValueChange={(v) => setStrength(v as Strength)}>
@@ -287,9 +306,10 @@ export default function ParaphraserHumanizer() {
                 </SelectContent>
               </Select>
             </div>
+            </>}
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 pt-2">
+          {rewriteType !== "humanize" && <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 pt-2">
             {[
               { id: "preserveMeaning", label: "Preserve meaning strictly", checked: preserveMeaning, set: setPreserveMeaning },
               { id: "keepFormatting", label: "Keep formatting", checked: keepFormatting, set: setKeepFormatting },
@@ -307,7 +327,7 @@ export default function ParaphraserHumanizer() {
                 <span>{opt.label}</span>
               </label>
             ))}
-          </div>
+          </div>}
         </section>
 
         {/* Editor */}
@@ -364,7 +384,7 @@ export default function ParaphraserHumanizer() {
               {loading ? (
                 <><Loader2 className="w-4 h-4 animate-spin" /> Rewriting…</>
               ) : (
-                <><Wand2 className="w-4 h-4" /> Rewrite Text</>
+                <><Wand2 className="w-4 h-4" /> {rewriteType === "humanize" ? "Humanize Text" : "Rewrite Text"}</>
               )}
             </Button>
           </div>
